@@ -3,6 +3,14 @@ name: publish-pypi
 on:
   push:
     tags: ["v*"]
+  # Escape hatch for a release that reached GitHub but never reached PyPI.
+  # The version must still match Cargo.toml - this only re-runs the publish.
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish (must match Cargo.toml, e.g. 0.8.6)"
+        required: true
+        type: string
 
 jobs:
   gate:
@@ -31,12 +39,16 @@ jobs:
       - name: Version in the repo matches the tag
         run: |
           set -euo pipefail
-          tag="${GITHUB_REF_NAME#v}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            tag="${{ inputs.version }}"
+          else
+            tag="${GITHUB_REF_NAME#v}"
+          fi
           manifest="$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')"
           echo "  tag:     v$tag"
           echo "  manifest: $manifest"
           if [ "$tag" != "$manifest" ]; then
-            echo "::error::tag $GITHUB_REF_NAME does not match Cargo.toml version $manifest"
+            echo "::error::version $tag does not match Cargo.toml version $manifest"
             exit 1
           fi
 
@@ -62,11 +74,30 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+      - name: Stamp the tag version into pyproject.toml
+        # The package version used to be hand-maintained here and drifted: tags
+        # v0.8.3-v0.8.6 published nothing, because the build still said 0.8.2 and
+        # `twine upload --skip-existing` silently skipped an existing version.
+        # The tag is now the single source of truth.
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            version="${{ inputs.version }}"
+          else
+            version="${GITHUB_REF_NAME#v}"
+          fi
+          sed -i -E "s/^version = \".*\"/version = \"${version}\"/" pyproject.toml
+          grep -m1 '^version' pyproject.toml
+          if ! grep -q "^version = \"${version}\"" pyproject.toml; then
+            echo "::error::could not stamp version ${version} into pyproject.toml"
+            exit 1
+          fi
       - name: Build package
         run: |
           python -m pip install --upgrade build twine
           python -m build
           python -m twine check dist/*
+          ls -l dist/
       - name: Publish to PyPI
         # zizmor: ignore[use-trusted-publishing]
         # TODO: migrate to pypa/gh-action-pypi-publish (OIDC trusted publishing)
@@ -77,4 +108,11 @@ jobs:
         # PyPI does not allow re-uploading a version. Without --skip-existing the
         # retry of a partially-failed release fails outright; with it, the
         # already-uploaded files are kept and only the missing ones are sent.
-        run: python -m twine upload dist/* --non-interactive --skip-existing
+        # --skip-existing hides version drift, so make an empty upload loud: a
+        # release that publishes no file is a failure here instead of a green run.
+        run: |
+          python -m twine upload dist/* --non-interactive --skip-existing 2>&1 | tee /tmp/twine.log
+          if grep -qE 'Skipping .*\(already exists\)|already exists' /tmp/twine.log; then
+            echo "::error::PyPI already had this version - the build did not publish anything"
+            exit 1
+          fi
