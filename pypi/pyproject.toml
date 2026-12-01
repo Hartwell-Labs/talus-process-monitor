@@ -5,12 +5,12 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "talus-process-monitor"
 version = "0.8.2"
-description = "Talus — eBPF ransomware detection & response for Linux (installer for the prebuilt agent binary)"
+description = "Talus — a lightweight EDR for Linux: eBPF behavioral ransomware detection & automated response"
 readme = "README-pypi.md"
 requires-python = ">=3.8"
 license = { text = "MIT" }
 authors = [{ name = "Bartosz Osiej" }]
-keywords = ["ebpf", "ransomware", "security", "linux", "edr", "detection", "incident-response"]
+keywords = ["ebpf", "ransomware", "security", "linux", "edr", "lightweight-edr", "endpoint-detection-and-response", "detection", "incident-response"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Environment :: Console",
@@ -22,11 +22,13 @@ classifiers = [
 ]
 [project.urls]
 Homepage = "https://hartwell-labs.pl/talus-process-monitor/"
-Repository = "https://github.com/BartoszOsiej/talus-process-monitor"
+Repository = "https://github.com/Hartwell-Labs/talus-process-monitor"
 Changelog = "https://hartwell-labs.pl/talus-process-monitor/changelog.html"
 Documentation = "https://hartwell-labs.pl/talus-process-monitor/field-guide.html"
+"Lightweight EDR (English)" = "https://hartwell-labs.pl/talus-process-monitor/lightweight-edr.html"
+"Lekki EDR (polski)" = "https://hartwell-labs.pl/pl/talus-process-monitor/lekki-edr.html"
 "Comparison" = "https://hartwell-labs.pl/talus-process-monitor/comparison.html"
-"Sponsor / Support" = "https://github.com/BartoszOsiej/talus-process-monitor#support--services"
+"Sponsor / Support" = "https://github.com/Hartwell-Labs/talus-process-monitor#support--services"
 
 [project.scripts]
 talus-monitor = "talus_process_monitor:main"

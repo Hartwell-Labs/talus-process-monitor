@@ -1,6 +1,6 @@
 # talus-monitor — PyPI installer for Talus
 
-**Talus** is a kernel-level ransomware detection & response agent for Linux:
+**Talus** is a lightweight EDR (endpoint detection and response) for Linux servers —
 eBPF tracepoints hook syscalls, a per-PID sliding window scores file-open
 behaviour, and the response layer can terminate the offending process the
 moment a verdict fires. Measured: ~280,000 events/s at ~7.6% CPU.
