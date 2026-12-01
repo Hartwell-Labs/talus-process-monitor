@@ -1,8 +1,8 @@
-# 🛡️ Talus — wykrywanie ransomware na poziomie jądra (eBPF + Rust)
+# 🛡️ Talus — lekki EDR dla Linuksa (eBPF + Rust)
 
 **[English README](README.md)** · [Architektura](ARCHITECTURE.md) · [Artykuł: jak działa detekcja](https://dev.to/bartoszosiej/detecting-ransomware-with-ebpf-in-rust-4779)
 
-**eBPF-owy agent detect-and-respond dla Linuksa**: tracepointy eBPF hakują syscalle na poziomie jądra, ruchome okno 1 s ocenia tempo otwierania plików per PID, a warstwa odpowiedzi **ubija podejrzany proces (`SIGKILL`)** w chwili werdyktu. Zmierzono na żywym desktopie: **~280 000 zdarzeń/s przy ~7,6% CPU** (bufory per-CPU, zero-copy do silnika detekcji w Ruście).
+**Lekki EDR dla Linuksa — eBPF-owy agent detect-and-respond**: tracepointy eBPF hakują syscalle na poziomie jądra, ruchome okno 1 s ocenia tempo otwierania plików per PID, a warstwa odpowiedzi **ubija podejrzany proces (`SIGKILL`)** w chwili werdyktu. Zmierzono na żywym desktopie: **~280 000 zdarzeń/s przy ~7,6% CPU** (bufory per-CPU, zero-copy do silnika detekcji w Ruście).
 
 ```bash
 # Wykryj + zareaguj w jednej linii (build ~2 min)

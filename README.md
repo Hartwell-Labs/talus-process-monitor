@@ -21,13 +21,13 @@
 
 <!-- self-hosted animated header: https://github.com/BartoszOsiej/BartoszOsiej -->
 
-# 🛡️ Talus — eBPF Ransomware Detection & Response for Linux
+# 🛡️ Talus — a lightweight EDR for Linux (eBPF, Rust)
 
 <img src="https://raw.githubusercontent.com/Hartwell-Labs/.github/main/profile/assets/hartwell-logo.svg" width="72" alt="Hartwell Labs" />
 
 ## Talus
 
-Behavioral ransomware detection & response for Linux — eBPF-based, ~280k events/s, single static binary.
+A lightweight EDR for Linux servers — behavioral ransomware detection & response. eBPF-based, ~280k events/s, one static binary, no cloud and no telemetry.
 
 [![Rust](https://img.shields.io/badge/Rust-eBPF%20·%20Aya-F15A24?style=flat-square&logo=rust)](.) [![CI](https://img.shields.io/github/actions/workflow/status/Hartwell-Labs/talus-process-monitor/ci-ultra.yml?branch=master&style=flat-square&label=CI)](.) [![Release](https://img.shields.io/github/v/release/Hartwell-Labs/talus-process-monitor?style=flat-square)](.)
 [![License](https://img.shields.io/badge/license-MIT-F15A24?style=flat-square)](LICENSE) [![Website](https://img.shields.io/badge/site-hartwell--labs.github.io-4f46e5?style=flat-square)](https://hartwell-labs.github.io)
