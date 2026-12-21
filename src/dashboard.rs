@@ -160,10 +160,15 @@ pub fn next_snapshot(
     monitor: &mut Monitor,
     last_heavy: &mut Option<Instant>,
 ) -> Option<DashboardSnapshot> {
+    // Talus's own process shows up in the eBPF stream (licence checks, update
+    // probes, etc.). Drop its plain events so the dashboard does not spam its
+    // own log; alerts on the agent itself are still surfaced.
+    let self_pid = std::process::id();
     let mut events: Vec<DashboardEvent> = monitor
         .poll()
         .into_iter()
         .filter_map(event_from_output)
+        .filter(|ev| ev.is_alert || ev.pid != self_pid)
         .collect();
     // Cap the number of events in each snapshot to prevent render stalls when
     // the monitor has accumulated a backlog (e.g. 10K+ events per 33ms cycle
