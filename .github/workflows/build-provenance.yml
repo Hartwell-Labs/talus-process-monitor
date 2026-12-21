@@ -410,7 +410,7 @@ jobs:
               item = ""
             }
             $0 ~ "^## \\[" ver "\\]" { in_section = 1; next }
-            in_section && /^## \\[/ { finish(); exit }
+            in_section && /^## \[/ { finish(); exit }
             in_section && /^[[:space:]]*[-*][[:space:]]+/ {
               finish()
               sub(/^[[:space:]]*[-*][[:space:]]+/, "")
