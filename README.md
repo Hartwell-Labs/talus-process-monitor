@@ -424,9 +424,10 @@ so an operator can audit the verdict instead of trusting an opaque number.
 This logic lives in the shared monitor core: it applies identically to the MIT
 and Enterprise builds, whether or not `--memlp` is enabled. The family-specific
 marker set comes from [the Externum knowledge base](data/ransomware/knowledge.ext)
-(76 families, 80 family-specific extensions). Externum exports a 618-byte
-sorted marker artifact and a 303-byte ransom-note artifact, which the shared
-core embeds and binary-searches using only `std`; the full JSON stays outside
+(93 families, 114 family-specific extensions, 19 distinctive ransom-note names).
+Externum exports a 851-byte sorted marker artifact and a 400-byte ransom-note
+artifact, which the shared core embeds and binary-searches using only `std`;
+the full JSON stays outside
 the binary. Production needs neither an Externum runtime nor a JSON parser for
 this path.
 
@@ -480,6 +481,7 @@ Beyond the heuristic window, Talus embeds **MeMLP** — a **M**odular **e**mbedd
 | `ransomware` | 10 → 24 → 16 → 3 | benign / suspicious / ransomware |
 | `lateral` | 10 → 12 → 2 | lateral-movement suspect |
 | `persistence` | 10 → 12 → 2 | autostart-persistence suspect |
+| `exfil` | 10 → 12 → 2 | network-exfiltration suspect (egress × bulk/entropy activity) |
 
 Every module consumes the same **10-feature behavioural embedding** per PID (open rate, exec+network rate, filename Shannon entropy, ransomware-marker extension fraction, extension/artifact diversity, fs-mutation rate, destructive fraction, distinct-file spread, autostart-path hits, network fraction). A distinctive ransom-note name saturates artifact diversity. Windows decay with a 1-second half-life, mirroring the heuristic window; `/proc`, `/sys` and `/dev` opens are excluded.
 
@@ -498,7 +500,7 @@ sudo talus-monitor monitor --memlp --memlp-checkpoint /var/lib/talus/memlp.json
 Alerts carry the neural verdict in every output channel:
 
 ```
-12:00:03 SUSPICIOUS [4132] encrypt.sh opened 50 files in 1s!  [MeMLP R:ransomware 91% L:normal 99% P:suspect 74%]
+12:00:03 SUSPICIOUS [4132] encrypt.sh opened 50 files in 1s!  [MeMLP R:ransomware 91% L:normal 99% P:suspect 74% E:normal 99%]
 ```
 
 ```json
@@ -580,6 +582,9 @@ sudo talus-monitor monitor --diagnose
 # Web-featured (2.5MB) — REST API, WebSocket, Prometheus
 ./build.sh --web
 
+# Headless core: no ftui, no crossterm, no TUI (plain/JSON output only)
+cargo build --release --no-default-features
+
 # Both variants
 ./build.sh --all
 ```
@@ -587,6 +592,7 @@ sudo talus-monitor monitor --diagnose
 | Variant | Size | Dependencies |
 |---|---|---|
 | `talus-monitor` | 1.7MB | aya, frankentui (ftui), chrono, crossterm |
+| headless (`--no-default-features`) | smaller | aya, chrono — no UI crates |
 | `process-monitor-web` | 2.5MB | +axum, tokio, tower-http, prometheus-client |
 
 ---
@@ -605,6 +611,10 @@ sudo talus-monitor monitor --diagnose
 | `?` / `h` | Help overlay |
 
 ### TUI Panels (7)
+
+The bottom **RATES** strip is a braille waveform (2×4 dots per cell): exec/s,
+open/s and alert/s share one timeline, with dotted guides and the current
+values in the title.
 
 | # | Panel | Description |
 |---|---|---|
@@ -641,7 +651,7 @@ Endpoints, when running an Enterprise build: `/`, `/ws`, `/api/v1/stats`,
 
 Talus provides three operator interfaces:
 
-- **TUI** — 7-panel terminal interface for local investigation. Cyberpunk aesthetic, process trees, heatmaps, sparklines. Runs anywhere, no browser needed.
+- **TUI** — 7-panel terminal interface for local investigation. Cyberpunk aesthetic, process trees, heatmaps, sparklines and a live braille rate waveform. Runs anywhere, no browser needed.
 - **Web Dashboard** — browser-based UI with WebSocket live stream, REST API for integration, and Prometheus metrics for Grafana/monitoring stacks.
 - **Desktop App (Tauri + React)** — native desktop GUI built with Tauri 2 + React 19 + Recharts. Connects to the talus backend via WebSocket and REST API. See [`talus-tauri/`](talus-tauri/) for source.
 

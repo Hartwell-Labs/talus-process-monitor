@@ -1,20 +1,22 @@
 //! Talus Process Monitor — FrankenTUI dashboard
 //!
-//! Uses MiniBar, BarChart, LineChart, Canvas, Badge, Sparkline, heatmap_gradient,
-//! and StyledText with color wave effects from ftui-extras.
+//! Uses MiniBar, BarChart, Canvas, Badge, Sparkline, heatmap_gradient,
+//! StyledText with color wave effects from ftui-extras, and the built-in
+//! braille waveform renderer ([`braille`]) for the live rate strip.
+
+mod braille;
 
 use std::cell::Cell;
 use std::collections::{HashMap, VecDeque};
 use std::process::Command as StdCommand;
 use std::sync::mpsc;
-use std::thread;
 use std::time::{Duration, Instant};
 
 use ftui_core::event::{
     Event, KeyCode, KeyEvent, KeyEventKind, Modifiers, MouseButton, MouseEvent, MouseEventKind,
 };
 use ftui_core::geometry::Rect;
-use ftui_extras::charts::{heatmap_gradient, LineChart, Series, Sparkline};
+use ftui_extras::charts::{heatmap_gradient, Sparkline};
 use ftui_extras::text_effects::{StyledText, TextEffect};
 use ftui_layout::{Constraint, Flex};
 use ftui_render::budget::FrameBudgetConfig;
@@ -35,10 +37,9 @@ use ftui_widgets::progress::{MiniBar, MiniBarColors};
 use ftui_widgets::status_line::{StatusItem, StatusLine};
 use ftui_widgets::{StatefulWidget, Widget};
 
+use crate::dashboard::{spawn_feed, DashboardSnapshot as Snapshot};
 use crate::license::LicenseState;
-use crate::monitor::{
-    is_system_comm, FileRank, Monitor, Output, ProcStats, RateSample, TUI_SNAPSHOT_EVENT_CAP,
-};
+use crate::monitor::{is_system_comm, Monitor, ProcStats, RateSample};
 use crate::theme::{self, Background};
 
 /// Processes that produce too many events to display (polling, IPC, etc.)
@@ -144,28 +145,8 @@ impl From<Event> for Msg {
     }
 }
 
-// ── Snapshot from monitor thread ──────────────────────────────────────────
-
-struct Snapshot {
-    events: Vec<Evt>,
-    stats: Vec<ProcStats>,
-    tree: Vec<(usize, u32, String, u64, u64)>, // (depth, pid, comm, opens, alerts)
-    top_files: Vec<FileRank>,
-    exts: std::collections::HashMap<String, u64>,
-    rates: VecDeque<RateSample>,
-    total: u64,
-    lost: u64,
-    uptime: u64,
-    /// `false` for a light snapshot (events + counters only): the process
-    /// tree, per-process stats, top files and extension maps are then empty
-    /// and `apply_snapshot` leaves the existing panels untouched.
-    refresh: bool,
-}
-
-/// Minimum interval between full (heavy) snapshots built by the poll thread.
-const HEAVY_REFRESH: Duration = Duration::from_millis(2000);
-/// Max processes carried per heavy snapshot (busiest by window + heaviest by lifetime).
-const TUI_PROC_LIMIT: usize = 128;
+// Snapshots arrive from the core feed (`crate::dashboard::spawn_feed`); the
+// dashboard never reads monitor internals directly.
 
 /// Base tick unit for the UI clock (50 ms).
 ///
@@ -192,21 +173,6 @@ const UNIFORM_TICK_DIVISOR: u32 = 20;
 struct HeatmapRow {
     label: String,
     ext_counts: Vec<(String, u64)>,
-}
-
-#[derive(Clone)]
-struct Evt {
-    ts: String,
-    kind: String,
-    pid: u32,
-    comm: String,
-    file: Option<String>,
-    is_alert: bool,
-    opens: u64,
-    score: u8,
-    early: bool,
-    reasons: Vec<&'static str>,
-    memlp: Option<crate::memlp::Assessment>,
 }
 
 #[derive(Clone)]
@@ -1758,12 +1724,25 @@ impl App_ {
             return;
         }
 
-        // Wrap the three charts in a titled block so the strip reads as intentional
-        // even when empty. The block uses the rate-chart slot (index Panel::COUNT).
-        let title = format!(" RATES (last {}s) ", self.rate_chart.len());
+        // One braille waveform strip replaces the three separate line charts:
+        // exec/s (green), open/s (cyan) and alert/s (red) share one canvas so
+        // a burst in opens and the response in execs line up in time.
+        let last_exec = self.rate_chart.last().map(|&(_, v)| v).unwrap_or(0.0) as u64;
+        let last_open = self.open_chart.last().map(|&(_, v)| v).unwrap_or(0.0) as u64;
+        let last_alert = self.alert_chart.last().map(|&(_, v)| v).unwrap_or(0.0) as u64;
+        let title = format!(
+            " RATES (last {}s) · braille · exec {}/s  open {}/s  alert {}/s ",
+            self.rate_chart.len(),
+            last_exec,
+            last_open,
+            last_alert
+        );
         let b = self.block(Panel::COUNT, &title);
         let inner = b.inner(area);
         b.render(area, f);
+        if inner.width == 0 || inner.height == 0 {
+            return;
+        }
 
         // The monitor publishes its first rate sample after one second. Show
         // a deliberate placeholder instead of an empty box until then.
@@ -1776,61 +1755,20 @@ impl App_ {
             return;
         }
 
-        let charts_layout = Flex::horizontal()
-            .constraints([
-                Constraint::Percentage(34.0),
-                Constraint::Percentage(33.0),
-                Constraint::Percentage(33.0),
-            ])
-            .split(inner);
-
-        // Exec/s chart
-        if self.rate_chart.len() > 2 {
-            let series = vec![Series::new("exec/s", &self.rate_chart, theme::green())];
-            let max_y = self
-                .rate_chart
-                .iter()
-                .map(|&(_, y)| y)
-                .fold(0.0f64, f64::max)
-                .max(1.0);
-            LineChart::new(series)
-                .style(Style::new().fg(theme::green()))
-                .y_bounds(0.0, max_y)
-                .render(charts_layout[0], f);
-            chart_label(f, charts_layout[0], "exec/s", theme::green());
+        let mut chart = braille::BrailleChart::new(inner.width as usize, inner.height as usize);
+        for guide in [0.25, 0.5, 0.75] {
+            chart.hgrid(guide);
         }
-
-        // Open/s chart
-        if self.open_chart.len() > 2 {
-            let series = vec![Series::new("open/s", &self.open_chart, theme::accent())];
-            let max_y = self
-                .open_chart
-                .iter()
-                .map(|&(_, y)| y)
-                .fold(0.0f64, f64::max)
-                .max(1.0);
-            LineChart::new(series)
-                .style(Style::new().fg(theme::accent()))
-                .y_bounds(0.0, max_y)
-                .render(charts_layout[1], f);
-            chart_label(f, charts_layout[1], "open/s", theme::accent());
-        }
-
-        // Alert/s chart
-        if self.alert_chart.len() > 2 {
-            let series = vec![Series::new("alert/s", &self.alert_chart, theme::red())];
-            let max_y = self
-                .alert_chart
-                .iter()
-                .map(|&(_, y)| y)
-                .fold(0.0f64, f64::max)
-                .max(1.0);
-            LineChart::new(series)
-                .style(Style::new().fg(theme::red()))
-                .y_bounds(0.0, max_y)
-                .render(charts_layout[2], f);
-            chart_label(f, charts_layout[2], "alert/s", theme::red());
-        }
+        let x_max = self.rate_chart.len().saturating_sub(1).max(1) as f64;
+        let y_max =
+            |pts: &[(f64, f64)]| pts.iter().map(|&(_, y)| y).fold(0.0f64, f64::max).max(1.0);
+        // Plot in priority order; alerts paint last so a spike is never hidden.
+        chart.plot(&self.open_chart, x_max, y_max(&self.open_chart), 2);
+        chart.plot(&self.rate_chart, x_max, y_max(&self.rate_chart), 1);
+        chart.plot(&self.alert_chart, x_max, y_max(&self.alert_chart), 3);
+        let colors = [theme::bg(), theme::green(), theme::accent2(), theme::red()];
+        let lines = chart.render_lines(&colors, theme::border(), theme::bg());
+        Paragraph::new(ftui_text::Text::from_lines(lines)).render(inner, f);
     }
 
     fn draw_search_bar(&self, f: &mut Frame, area: Rect) {
@@ -2076,23 +2014,6 @@ fn clip(s: &str, max: usize) -> String {
 
 /// Overlay a filled label on the top-right corner of a rate chart.
 ///
-/// `LineChart`'s built-in legend leaves the cell between the marker and the
-/// name untouched, so a plotted glyph can sit flush against the label. A
-/// background-filled label masks the plot and keeps the strip legible.
-fn chart_label(f: &mut Frame, area: Rect, name: &str, color: PackedRgba) {
-    let text = format!("■ {name}");
-    let w = text.chars().count() as u16;
-    if area.width <= w + 1 {
-        return;
-    }
-    let rect = Rect::new(area.right() - w, area.y, w, 1);
-    Paragraph::new(Line::from_spans(vec![Span::styled(
-        text,
-        Style::new().fg(color).bg(theme::bg()),
-    )]))
-    .render(rect, f);
-}
-
 /// Tree-drawing prefix for row `i` of the visible process forest.
 ///
 /// `└──` is used only when no later sibling exists at the same depth before
@@ -2177,113 +2098,11 @@ fn ext_color(ext: &str) -> PackedRgba {
 
 // ── Public API ────────────────────────────────────────────────────────────
 
-pub fn run(
-    mut monitor: Monitor,
-    license: LicenseState,
-    background: Background,
-) -> anyhow::Result<()> {
+pub fn run(monitor: Monitor, license: LicenseState, background: Background) -> anyhow::Result<()> {
     // Select the palette before the first frame is drawn; every draw call below
     // reads it through `crate::theme`.
     theme::install(background);
-    let (tx, rx) = mpsc::channel::<Snapshot>();
-    let mut last_heavy: Option<Instant> = None;
-    let h = thread::Builder::new()
-        .name("poll".into())
-        .spawn(move || loop {
-            let mut evts: Vec<Evt> = monitor
-                .poll()
-                .into_iter()
-                .filter_map(|o| match o {
-                    Output::Event(ev) => Some(Evt {
-                        ts: crate::monitor::format_ktime(ev.ts_ns),
-                        kind: format!("{:?}", ev.kind),
-                        pid: ev.pid,
-                        comm: ev.comm,
-                        file: ev.file,
-                        is_alert: false,
-                        opens: 0,
-                        score: 0,
-                        early: false,
-                        reasons: Vec::new(),
-                        memlp: None,
-                    }),
-                    Output::Alert(a) => Some(Evt {
-                        ts: a.ts,
-                        kind: "Alert".into(),
-                        pid: a.pid,
-                        comm: a.comm,
-                        file: None,
-                        is_alert: true,
-                        opens: a.opens,
-                        score: a.score,
-                        early: a.early,
-                        reasons: a.reasons,
-                        memlp: a.memlp,
-                    }),
-                    Output::Action(_) => None,
-                })
-                .collect();
-            // Cap the number of events in each snapshot to prevent render
-            // stalls when the monitor has accumulated a backlog (e.g.
-            // 10K+ events per 33ms cycle during find/pacman scans).
-            // Only the most recent TUI_SNAPSHOT_EVENT_CAP events are kept.
-            if evts.len() > TUI_SNAPSHOT_EVENT_CAP {
-                let skip = evts.len() - TUI_SNAPSHOT_EVENT_CAP;
-                evts.drain(..skip);
-            }
-            let refresh = last_heavy.is_none_or(|t| t.elapsed() >= HEAVY_REFRESH);
-            if refresh || !evts.is_empty() {
-                let snap = if refresh {
-                    last_heavy = Some(Instant::now());
-                    let tree_raw = {
-                        let tree = monitor.build_process_tree();
-                        Monitor::flatten_tree(&tree)
-                            .into_iter()
-                            .map(|(depth, node)| {
-                                (
-                                    depth,
-                                    node.pid,
-                                    node.comm.clone(),
-                                    node.total_opens,
-                                    node.alerts,
-                                )
-                            })
-                            .collect::<Vec<_>>()
-                    };
-                    Snapshot {
-                        events: evts,
-                        stats: monitor.stats_top(TUI_PROC_LIMIT),
-                        tree: tree_raw,
-                        top_files: monitor.top_files(20),
-                        exts: monitor.extension_counts().clone(),
-                        rates: monitor.rate_history().clone(),
-                        total: monitor.total_events,
-                        lost: monitor.total_lost,
-                        uptime: monitor.uptime().as_secs(),
-                        refresh: true,
-                    }
-                } else {
-                    // Light snapshot: events and counters only. The expensive
-                    // aggregates are rebuilt at most every HEAVY_REFRESH.
-                    Snapshot {
-                        events: evts,
-                        stats: Vec::new(),
-                        tree: Vec::new(),
-                        top_files: Vec::new(),
-                        exts: std::collections::HashMap::new(),
-                        rates: VecDeque::new(),
-                        total: monitor.total_events,
-                        lost: monitor.total_lost,
-                        uptime: monitor.uptime().as_secs(),
-                        refresh: false,
-                    }
-                };
-                if tx.send(snap).is_err() {
-                    break;
-                }
-            }
-            thread::sleep(Duration::from_millis(200)); // 5 FPS — TUI only needs situational awareness
-        })?;
+    let (h, rx) = spawn_feed(monitor)?;
     let app = App_::new(rx, &license);
     // The default frame budget (16 ms, frame skipping allowed) makes the
     // runtime skip `present` whenever the dashboard takes longer than that to
@@ -2511,6 +2330,7 @@ mod tests {
     }
 
     fn populate(app: &mut App_) {
+        use crate::dashboard::DashboardEvent as Evt;
         use crate::monitor::{FileRank, ProcStats, RateSample};
         let mut events = Vec::new();
         let comms = [
@@ -2740,6 +2560,16 @@ mod tests {
         let screen = render(&app, 120, 40);
         assert!(screen.contains("RATES (last 40s)"), "{screen}");
         assert!(!screen.contains("collecting rate samples"), "{screen}");
+        assert!(
+            screen.contains("braille"),
+            "rate strip title should name the braille chart: {screen}"
+        );
+        assert!(
+            screen
+                .chars()
+                .any(|c| ('\u{2800}'..='\u{28FF}').contains(&c)),
+            "rate strip should draw braille waveform cells"
+        );
     }
 
     #[test]

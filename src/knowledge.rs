@@ -113,6 +113,9 @@ mod tests {
         assert!(is_ransomware_extension("GANDCRAB"));
         assert!(is_ransomware_extension(".GandCrab"));
         assert!(is_ransomware_extension("lockbitblack"));
+        assert!(is_ransomware_extension("djvu"));
+        assert!(is_ransomware_extension("m3g4c0rtx"));
+        assert!(is_ransomware_extension("cryp1"));
         assert!(!is_ransomware_extension("pdf"));
         assert!(!is_ransomware_extension(""));
     }
@@ -129,6 +132,8 @@ mod tests {
         assert!(is_ransom_note("/tmp/Restore-My-Files.txt"));
         assert!(is_ransom_note("C:\\tmp\\GANDCRAB.txt"));
         assert!(is_ransom_note("!!!READ_ME_MEDUSA!!!.txt"));
+        assert!(is_ransom_note("/tmp/_readme.txt"));
+        assert!(is_ransom_note("/tmp/HOW_TO_BACK_UP_YOUR_FILES.txt"));
         assert!(!is_ransom_note("/tmp/README.txt"));
         assert!(!is_ransom_note("note.txt"));
         assert!(!is_ransom_note(""));

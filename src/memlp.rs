@@ -21,6 +21,7 @@
 //! | `ransomware`  | 10 → 24 → 16 → 3  | benign / suspicious / ransomware        |
 //! | `lateral`     | 10 → 12 → 2       | normal / lateral-movement suspect       |
 //! | `persistence` | 10 → 12 → 2       | normal / persistence suspect            |
+//! | `exfil`       | 10 → 12 → 2       | normal / exfiltration suspect           |
 //!
 //! Every module consumes the same 10-feature behavioural embedding built
 //! from the live eBPF event stream (see [`PidFeatures`]) — different heads,
@@ -70,6 +71,8 @@ pub const RANSOMWARE_ARCH: [usize; 4] = [10, 24, 16, 3];
 pub const LATERAL_ARCH: [usize; 3] = [10, 12, 2];
 /// Persistence module shape: 10 features → 2 classes.
 pub const PERSISTENCE_ARCH: [usize; 3] = [10, 12, 2];
+/// Exfiltration module shape: 10 features → 2 classes.
+pub const EXFIL_ARCH: [usize; 3] = [10, 12, 2];
 
 /// Output classes of the `ransomware` module (index = [`RANSOMWARE_ARCH`] output dim).
 pub const RANSOMWARE_CLASSES: usize = 3;
@@ -416,6 +419,14 @@ pub fn lateral_heuristic_target(f: &[f32; N_FEATURES]) -> usize {
 
 /// Heuristic persistence class: 0 normal, 1 suspect. Weighs autostart-path
 /// hits, filesystem mutation and destructive ops.
+/// Heuristic exfiltration class: 0 normal, 1 suspect. Network egress alone
+/// is routine (browsers, package managers); exfiltration pairs it with bulk
+/// file access, high-entropy names or marker/artefact activity.
+pub fn exfil_heuristic_target(f: &[f32; N_FEATURES]) -> usize {
+    let score = f[9] * (f[0] + f[2] + f[4]);
+    usize::from(score >= 0.5)
+}
+
 pub fn persistence_heuristic_target(f: &[f32; N_FEATURES]) -> usize {
     let score = 2.5 * f[8] + 1.0 * f[5] + 0.5 * f[6];
     usize::from(score >= 1.0)
@@ -764,6 +775,35 @@ impl Clone for SavedMark {
     }
 }
 
+/// Deterministic pre-fit for the exfiltration head. Also used as the serde
+/// default when loading an older checkpoint that predates the `exfil` module,
+/// so existing model files keep working without a version bump.
+fn fresh_exfil() -> Mlp {
+    let mut m = Mlp::new(&EXFIL_ARCH);
+    let train_on = |model: &mut Mlp, f: &[f32; N_FEATURES], lr: f32| {
+        model.train(f, &one_hot_arr::<2>(exfil_heuristic_target(f)), lr);
+    };
+    for _ in 0..ANCHOR_EPOCHS {
+        for a in &ANCHORS {
+            train_on(&mut m, a, ANCHOR_LR);
+        }
+    }
+    let mut state = 0xA11C_E5ED_0000_0002u64;
+    let synth: Vec<[f32; N_FEATURES]> = (0..SYNTH_SAMPLES)
+        .map(|_| synth_features(&mut state))
+        .collect();
+    for e in 0..SYNTH_EPOCHS {
+        let lr = SYNTH_LR * (1.0 - 0.8 * e as f32 / SYNTH_EPOCHS as f32);
+        for f in &synth {
+            train_on(&mut m, f, lr);
+        }
+        for a in &ANCHORS {
+            train_on(&mut m, a, lr);
+        }
+    }
+    m
+}
+
 /// The modular container: several specialist MLP heads sharing one
 /// JSON checkpoint. Add a new capability by adding a new module here.
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -772,6 +812,9 @@ pub struct MeMLP {
     pub ransomware: Mlp,
     pub lateral: Mlp,
     pub persistence: Mlp,
+    /// Exfiltration head (network egress × bulk/entropy/artefact activity).
+    #[serde(default = "fresh_exfil")]
+    pub exfil: Mlp,
     /// Number of online training observations applied so far.
     #[serde(default)]
     pub training_samples: u64,
@@ -801,26 +844,31 @@ pub struct Assessment {
     pub ransomware: Verdict,
     pub lateral: Verdict,
     pub persistence: Verdict,
+    pub exfil: Verdict,
 }
 
 impl Assessment {
     /// Compact one-line summary for logs, TUI and plain output, e.g.
-    /// `R:ransomware 87% L:normal 99% P:normal 99%`.
+    /// `R:ransomware 87% L:normal 99% P:normal 99% E:normal 99%`.
     pub fn summary(&self) -> String {
         fn part(v: &Verdict, tag: &str) -> String {
             format!("{}:{} {:.0}%", tag, v.label, v.confidence * 100.0)
         }
         format!(
-            "{} {} {}",
+            "{} {} {} {}",
             part(&self.ransomware, "R:"),
             part(&self.lateral, "L:"),
-            part(&self.persistence, "P:")
+            part(&self.persistence, "P:"),
+            part(&self.exfil, "E:")
         )
     }
 
     /// True when any module flags its top suspicion class.
     pub fn is_threat(&self) -> bool {
-        self.ransomware.class == 2 || self.lateral.class == 1 || self.persistence.class == 1
+        self.ransomware.class == 2
+            || self.lateral.class == 1
+            || self.persistence.class == 1
+            || self.exfil.class == 1
     }
 }
 
@@ -869,6 +917,7 @@ impl MeMLP {
         self.ransomware.sanitize();
         self.lateral.sanitize();
         self.persistence.sanitize();
+        self.exfil.sanitize();
     }
 
     /// A blank model (deterministic init, no pre-fit). Mostly for tests.
@@ -878,6 +927,7 @@ impl MeMLP {
             ransomware: Mlp::new(&RANSOMWARE_ARCH),
             lateral: Mlp::new(&LATERAL_ARCH),
             persistence: Mlp::new(&PERSISTENCE_ARCH),
+            exfil: Mlp::new(&EXFIL_ARCH),
             training_samples: 0,
             replay: Replay::default(),
             saved: SavedMark::default(),
@@ -924,6 +974,9 @@ impl MeMLP {
                 self.step(a, lr);
             }
         }
+        // The exfil head has its own pre-fit so fresh models generalise the
+        // same way as the three original modules.
+        self.exfil = fresh_exfil();
     }
 
     /// Load a checkpoint from disk. Returns the embedded trained model if the
@@ -972,6 +1025,10 @@ impl MeMLP {
         model
             .persistence
             .validate(N_FEATURES, 2, "persistence")
+            .with_context(invalid)?;
+        model
+            .exfil
+            .validate(N_FEATURES, 2, "exfil")
             .with_context(invalid)?;
         model.sanitize();
         // Memory now equals disk: the first autosave can be skipped if idle.
@@ -1022,7 +1079,10 @@ impl MeMLP {
 
     /// Total trainable parameters across every module.
     pub fn param_count(&self) -> usize {
-        self.ransomware.param_count() + self.lateral.param_count() + self.persistence.param_count()
+        self.ransomware.param_count()
+            + self.lateral.param_count()
+            + self.persistence.param_count()
+            + self.exfil.param_count()
     }
 
     /// Classify one behavioural embedding without training. Allocation-free.
@@ -1032,11 +1092,12 @@ impl MeMLP {
             ransomware: ransomware_verdict(self.ransomware.predict(f, &mut acts)),
             lateral: lateral_verdict(self.lateral.predict(f, &mut acts)),
             persistence: persistence_verdict(self.persistence.predict(f, &mut acts)),
+            exfil: exfil_verdict(self.exfil.predict(f, &mut acts)),
         }
     }
 
     /// One SGD step on all heads against the heuristic teachers.
-    fn step(&mut self, f: &[f32; N_FEATURES], lr: f32) -> [f32; 3] {
+    fn step(&mut self, f: &[f32; N_FEATURES], lr: f32) -> [f32; 4] {
         let r = self.ransomware.train(
             f,
             &one_hot_arr::<RANSOMWARE_CLASSES>(ransomware_heuristic_target(f)),
@@ -1048,7 +1109,10 @@ impl MeMLP {
         let p = self
             .persistence
             .train(f, &one_hot_arr::<2>(persistence_heuristic_target(f)), lr);
-        [r, l, p]
+        let e = self
+            .exfil
+            .train(f, &one_hot_arr::<2>(exfil_heuristic_target(f)), lr);
+        [r, l, p, e]
     }
 
     /// One online training step for all modules against the heuristic
@@ -1059,7 +1123,7 @@ impl MeMLP {
     /// half rate and one rotating anchor at quarter rate, and the learning
     /// rate eases off with experience — so the stream of alert-time samples
     /// refines the model instead of overwriting it.
-    pub fn train_observation(&mut self, f: &[f32; N_FEATURES], learning_rate: f32) -> [f32; 3] {
+    pub fn train_observation(&mut self, f: &[f32; N_FEATURES], learning_rate: f32) -> [f32; 4] {
         let f = clean_features(f);
         let lr = learning_rate * lr_scale(self.training_samples);
         let losses = self.step(&f, lr);
@@ -1112,6 +1176,11 @@ pub fn lateral_verdict(probs: &[f32]) -> Verdict {
 /// Build a `persistence`-module verdict from its softmax output.
 pub fn persistence_verdict(probs: &[f32]) -> Verdict {
     make_verdict("persistence", &BINARY_LABELS, probs)
+}
+
+/// Build an `exfil`-module verdict from its softmax output.
+pub fn exfil_verdict(probs: &[f32]) -> Verdict {
+    make_verdict("exfil", &BINARY_LABELS, probs)
 }
 
 /* ================================================================ */
@@ -1715,6 +1784,7 @@ mod tests {
         assert_eq!(a.ransomware.module, "ransomware");
         assert_eq!(a.lateral.module, "lateral");
         assert_eq!(a.persistence.module, "persistence");
+        assert_eq!(a.exfil.module, "exfil");
         assert!(a.ransomware.confidence >= 0.0 && a.ransomware.confidence <= 1.0);
     }
 
@@ -1734,6 +1804,10 @@ mod tests {
             + 10 * 12
             + 12
             + 12 * 2
+            + 2
+            + 10 * 12
+            + 12
+            + 12 * 2
             + 2;
         assert_eq!(model.param_count(), expected);
     }
@@ -1743,14 +1817,17 @@ mod tests {
         let mut r = [false; 3];
         let mut l = [false; 2];
         let mut p = [false; 2];
+        let mut e = [false; 2];
         for a in &ANCHORS {
             r[ransomware_heuristic_target(a)] = true;
             l[lateral_heuristic_target(a)] = true;
             p[persistence_heuristic_target(a)] = true;
+            e[exfil_heuristic_target(a)] = true;
         }
         assert!(r.iter().all(|&x| x), "ransomware classes missing: {r:?}");
         assert!(l.iter().all(|&x| x), "lateral classes missing: {l:?}");
         assert!(p.iter().all(|&x| x), "persistence classes missing: {p:?}");
+        assert!(e.iter().all(|&x| x), "exfil classes missing: {e:?}");
     }
 
     #[test]
@@ -1769,6 +1846,7 @@ mod tests {
                 persistence_heuristic_target(a),
                 "{a:?}"
             );
+            assert_eq!(v.exfil.class, exfil_heuristic_target(a), "{a:?}");
         }
     }
 
@@ -1776,7 +1854,7 @@ mod tests {
     fn embedded_checkpoint_keeps_every_anchor_verdict() {
         let model = MeMLP::pretrained();
         assert_eq!(model.training_samples, 0);
-        assert_eq!(model.param_count(), 1031);
+        assert_eq!(model.param_count(), 1189);
         for a in &ANCHORS {
             let v = model.assess(a);
             assert_eq!(v.ransomware.class, ransomware_heuristic_target(a), "{a:?}");
@@ -1786,6 +1864,7 @@ mod tests {
                 persistence_heuristic_target(a),
                 "{a:?}"
             );
+            assert_eq!(v.exfil.class, exfil_heuristic_target(a), "{a:?}");
         }
     }
 

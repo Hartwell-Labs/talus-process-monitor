@@ -553,7 +553,16 @@ fn run_config(args: ConfigArgs) -> Result<()> {
             if crate::config::stdin_is_interactive() {
                 // Same screen `talus-config` opens; `talus config` stays a
                 // working entry point for people who reach for it.
-                crate::config_tui::run()
+                #[cfg(feature = "tui")]
+                {
+                    crate::config_tui::run()
+                }
+                #[cfg(not(feature = "tui"))]
+                {
+                    // Headless core build: no configurator, print the values.
+                    Config::load()?.print();
+                    Ok(())
+                }
             } else {
                 // Piped or scripted: printing beats a menu nobody can answer.
                 Config::load()?.print();
@@ -853,8 +862,19 @@ pub fn run_monitor(args: MonitorArgs, hooks: Hooks) -> Result<()> {
             }
         }
     } else if use_tui {
-        eprintln!("[talus] TUI mode — q quit, p pause, ? help, Tab switch panel");
-        crate::tui::run(monitor, license_state, args.theme.unwrap_or_default())?;
+        #[cfg(feature = "tui")]
+        {
+            eprintln!("[talus] TUI mode — q quit, p pause, ? help, Tab switch panel");
+            crate::tui::run(monitor, license_state, args.theme.unwrap_or_default())?;
+        }
+        #[cfg(not(feature = "tui"))]
+        {
+            let _ = (monitor, license_state);
+            bail!(
+                "TUI support is not compiled in this build.\n\
+                 Rebuild with the `tui` feature (default), or use --plain / --json."
+            );
+        }
     } else if args.json {
         run_json(&mut monitor, &pipeline)?;
     } else {

@@ -12,8 +12,10 @@
 
 use std::fmt;
 use std::str::FromStr;
+#[cfg(feature = "tui")]
 use std::sync::OnceLock;
 
+#[cfg(feature = "tui")]
 use ftui_render::cell::PackedRgba;
 
 /// Background choices offered by `talus config` and `--theme`.
@@ -88,7 +90,9 @@ pub fn parse_background(s: &str) -> Result<Background, String> {
 }
 
 /// A complete palette. Colours are RGB triples so they render identically over
-/// SSH as on a local terminal.
+/// SSH as on a local terminal. Only compiled when the `tui` feature is on:
+/// the headless core never needs colours.
+#[cfg(feature = "tui")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Theme {
     /// Background identifier (also shown in `talus config show`).
@@ -121,6 +125,7 @@ pub struct Theme {
     pub purple: PackedRgba,
 }
 
+#[cfg(feature = "tui")]
 impl Theme {
     /// Deep matte navy — the original Talus palette.
     pub const fn navy() -> Self {
@@ -213,25 +218,30 @@ impl Theme {
     }
 }
 
+#[cfg(feature = "tui")]
 static CURRENT: OnceLock<Theme> = OnceLock::new();
 
 /// Select the palette for this process. Later calls are ignored: the theme is
 /// fixed for the lifetime of the dashboard, which avoids repainting with a
 /// half-applied palette.
+#[cfg(feature = "tui")]
 pub fn install(background: Background) {
     let _ = CURRENT.set(Theme::for_background(background));
 }
 
 /// The active theme (navy until [`install`] runs).
+#[cfg(feature = "tui")]
 pub fn current() -> &'static Theme {
     CURRENT.get_or_init(Theme::navy)
 }
 
 /// Active background.
+#[cfg(feature = "tui")]
 pub fn background() -> Background {
     current().name
 }
 
+#[cfg(feature = "tui")]
 macro_rules! accessor {
     ($($fn_name:ident => $field:ident),+ $(,)?) => {
         $(
@@ -243,6 +253,7 @@ macro_rules! accessor {
     };
 }
 
+#[cfg(feature = "tui")]
 accessor! {
     bg => bg,
     fg => fg,
@@ -273,6 +284,7 @@ mod tests {
         assert!("blue".parse::<Background>().is_err());
     }
 
+    #[cfg(feature = "tui")]
     #[test]
     fn themes_are_distinct_and_keep_text_off_the_fill() {
         let mut fills = Vec::new();
@@ -297,6 +309,7 @@ mod tests {
         assert_eq!(Theme::black().bg, PackedRgba::rgb(0, 0, 0));
     }
 
+    #[cfg(feature = "tui")]
     #[test]
     fn accessors_default_to_navy() {
         assert_eq!(current().name, Background::Navy);

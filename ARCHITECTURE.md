@@ -190,7 +190,7 @@ The main thread routes these by mode:
 
 | Mode | Implementation |
 |---|---|
-| **TUI** | `tui.rs` — ultra-advanced 7-panel cyberpunk interface: events, process tree, network, top files, extensions, alerts, heatmap. Search/filter, pane resize, help overlay, process detail view |
+| **TUI** | `tui.rs` (+ `tui/braille.rs`) — 7-panel cyberpunk interface: events, process tree, network, top files, extensions, alerts, heatmap, plus a shared braille rate waveform. Optional `tui` feature; the core feeds it through `dashboard.rs` (`DashboardSnapshot` over a channel). |
 | **JSON** | `run_json` — one JSON object per line: events, alerts, network (see schema in `README.md`) |
 | **Plain** | `run_plain` — human-readable timestamped lines with color |
 | **Diagnose** | `run_diagnose` — verifies tracepoint IDs, loads + attaches, listens 5 s, prints counters |
@@ -205,8 +205,14 @@ The TUI uses a resizable 3-column layout with 7 panels:
 - **Middle**: hierarchical process tree (top) + file-type frequency bars (bottom)
 - **Right**: network connections (top) + top-files with entropy (middle) + alerts (bottom)
 
-Above the body: sparkline charts for exec/s, open/s, net/s, alert/s.
-Below: status bar with live rates + keybinding footer.
+Above the body: a title with a colour-wave effect plus a sparkline.
+Below the body: a braille RATES strip where exec/s, open/s and alert/s share
+one timeline (dotted guides, current values in the title), then the status
+bar with live rates + keybinding footer.
+
+The detection core never depends on the TUI: `src/dashboard.rs` owns the poll
+thread and emits `DashboardSnapshot` values, and `cargo build
+--no-default-features` compiles the core without ftui or crossterm.
 
 Keyboard features:
 - `/` search mode: filter events by text (PID, comm, file path)

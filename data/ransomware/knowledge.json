@@ -1,5 +1,6 @@
 {
   "alias_index": {
+    ".dharma": "dharma",
     "8base": "eightbase",
     "abcd": "lockbit",
     "abyss": "abyss",
@@ -18,6 +19,7 @@
     "badrabbit": "badrabbit",
     "bianlian": "bianlian",
     "bianlian ransomware": "bianlian",
+    "bitpaymer": "bitpaymer",
     "blackbasta": "blackbasta",
     "blackbyte": "blackbyte",
     "blackbyte ransomware": "blackbyte",
@@ -26,8 +28,13 @@
     "blackmatter ransomware": "blackmatter",
     "blacksuit": "blacksuit",
     "blacksuit ransomware": "blacksuit",
+    "blue sky": "bluesky",
+    "bluesky": "bluesky",
+    "buran": "zeppelin",
     "cactus": "cactus",
     "cactus ransomware": "cactus",
+    "cerber": "cerber",
+    "cerber ransomware": "cerber",
     "chaos": "chaos",
     "chaos ransomware": "chaos",
     "checkmate": "checkmate",
@@ -43,6 +50,8 @@
     "critroni": "ctblocker",
     "cryptolocker": "cryptolocker",
     "cryptowall": "cryptowall",
+    "cryptxxx": "cryptxxx",
+    "crysis": "dharma",
     "ctblocker": "ctblocker",
     "cuba": "cuba",
     "cuba ransomware": "cuba",
@@ -53,6 +62,9 @@
     "defray777": "ransomexx",
     "devman": "devman",
     "devman ransomware": "devman",
+    "dharma": "dharma",
+    "dharma ransomware": "dharma",
+    "djvu": "stop_djvu",
     "doppelpaymer": "doppelpaymer",
     "doppelpaymer ransomware": "doppelpaymer",
     "dragonforce": "dragonforce",
@@ -62,6 +74,7 @@
     "eight": "phobos",
     "eightbase": "eightbase",
     "eking": "phobos",
+    "eldorado": "eldorado",
     "erebus": "erebus",
     "erebus ransomware": "erebus",
     "esxiargs": "esxiargs",
@@ -71,8 +84,11 @@
     "expetr": "notpetya",
     "fog": "fog",
     "fog ransomware": "fog",
+    "friedex": "bitpaymer",
     "gandcrab": "gandcrab",
     "ghost": "ghost",
+    "globe": "globe",
+    "globeimposter": "globe",
     "gonnacry": "gonnacry",
     "gunra": "gunra",
     "gunra ransomware": "gunra",
@@ -80,6 +96,7 @@
     "hades ransomware": "hades",
     "hellokitty": "hellokitty",
     "hellokitty ransomware": "hellokitty",
+    "hermes": "hermes",
     "hive": "hive",
     "hive ransomware": "hive",
     "hunters": "hunters",
@@ -113,8 +130,10 @@
     "medusa": "medusa",
     "medusa locker": "medusa",
     "medusa ransomware": "medusa",
+    "megacortex": "megacortex",
     "megazord": "akira",
     "mountlocker": "mountlocker",
+    "msil": "samsam",
     "nefilim": "nefilim",
     "nefilim ransomware": "nefilim",
     "nephilim": "nefilim",
@@ -146,24 +165,37 @@
     "ryuk ransomware": "ryuk",
     "safepay": "safepay",
     "safepay ransomware": "safepay",
+    "sage": "sage",
+    "sage 2.0": "sage",
+    "samsam": "samsam",
+    "scarab": "scarab",
     "sinobi": "inc_lynx_sinobi",
+    "snatch": "snatch",
+    "snatch team": "snatch",
     "sodin": "revil",
     "sodinokibi": "revil",
+    "stop": "stop_djvu",
+    "stop/djvu": "stop_djvu",
+    "stop_djvu": "stop_djvu",
     "storm-1811": "blackbasta",
     "suncrypt": "suncrypt",
     "suncrypt ransomware": "suncrypt",
+    "synack": "synack",
     "ta505": "clop",
     "targetcompany": "mallox",
     "teslacrypt": "teslacrypt",
     "thegentlemen": "thegentlemen",
     "trigona": "trigona",
     "trigona ransomware": "trigona",
+    "ultracrypter": "cryptxxx",
     "vice society": "vicesociety",
     "vicesociety": "vicesociety",
     "wanacrypt0r": "wannacry",
     "wannacry": "wannacry",
     "wcry": "wannacry",
-    "worldleaks": "worldleaks"
+    "worldleaks": "worldleaks",
+    "xdata": "xdata",
+    "zeppelin": "zeppelin"
   },
   "extension_index": {
     "1nt3rlock": [
@@ -205,8 +237,14 @@
     "basta": [
       "blackbasta"
     ],
+    "bgtx": [
+      "dharma"
+    ],
     "bianlian": [
       "bianlian"
+    ],
+    "bitpaymer": [
+      "bitpaymer"
     ],
     "blackbasta": [
       "blackbasta"
@@ -223,6 +261,9 @@
     "blacksuit": [
       "blacksuit"
     ],
+    "bluesky": [
+      "bluesky"
+    ],
     "c0rtez": [
       "conti"
     ],
@@ -234,6 +275,18 @@
     ],
     "ccc": [
       "teslacrypt"
+    ],
+    "cerber": [
+      "cerber"
+    ],
+    "cerber2": [
+      "cerber"
+    ],
+    "cerber3": [
+      "cerber"
+    ],
+    "cezar": [
+      "dharma"
     ],
     "chaos": [
       "chaos"
@@ -247,8 +300,14 @@
     "clop": [
       "clop"
     ],
+    "coharos": [
+      "stop_djvu"
+    ],
     "conti": [
       "conti"
+    ],
+    "cryp1": [
+      "cryptxxx"
     ],
     "cryptolocker": [
       "cryptolocker"
@@ -256,17 +315,38 @@
     "cryptowall": [
       "cryptowall"
     ],
+    "cryptxxx": [
+      "cryptxxx"
+    ],
+    "crypz": [
+      "cryptxxx"
+    ],
+    "crysis": [
+      "dharma"
+    ],
     "cuba": [
       "cuba"
     ],
     "darkside": [
       "darkside"
     ],
+    "dharma": [
+      "dharma"
+    ],
+    "djvu": [
+      "stop_djvu"
+    ],
+    "domino": [
+      "stop_djvu"
+    ],
     "doppelpaymer": [
       "doppelpaymer"
     ],
     "egregor": [
       "egregor"
+    ],
+    "eldorado": [
+      "eldorado"
     ],
     "encrt": [
       "gunra"
@@ -283,6 +363,9 @@
     "gandcrab": [
       "gandcrab"
     ],
+    "globe": [
+      "globe"
+    ],
     "gonnacry": [
       "gonnacry"
     ],
@@ -292,6 +375,9 @@
     "hellokitty": [
       "hellokitty"
     ],
+    "hermes": [
+      "hermes"
+    ],
     "hive": [
       "hive"
     ],
@@ -300,6 +386,9 @@
     ],
     "interlock": [
       "interlock"
+    ],
+    "karl": [
+      "stop_djvu"
     ],
     "keepcalm": [
       "cryptolocker"
@@ -322,6 +411,9 @@
     "lorenz": [
       "lorenz"
     ],
+    "m3g4c0rtx": [
+      "megacortex"
+    ],
     "makop": [
       "makop"
     ],
@@ -334,8 +426,14 @@
     "medusa": [
       "medusa"
     ],
+    "megacortex": [
+      "megacortex"
+    ],
     "mountlocker": [
       "mountlocker"
+    ],
+    "mzlq": [
+      "stop_djvu"
     ],
     "nefilim": [
       "nefilim"
@@ -348,6 +446,9 @@
     ],
     "noberus": [
       "alphv"
+    ],
+    "npsk": [
+      "stop_djvu"
     ],
     "nspire": [
       "nightspire"
@@ -373,6 +474,9 @@
     "ransomexx": [
       "ransomexx"
     ],
+    "reco": [
+      "stop_djvu"
+    ],
     "revil": [
       "revil"
     ],
@@ -382,8 +486,23 @@
     "royal": [
       "royal"
     ],
+    "rumba": [
+      "stop_djvu"
+    ],
     "ryk": [
       "ryuk"
+    ],
+    "sage": [
+      "sage"
+    ],
+    "samsam": [
+      "samsam"
+    ],
+    "scarab": [
+      "scarab"
+    ],
+    "snatch": [
+      "snatch"
     ],
     "sodinokibi": [
       "revil"
@@ -391,11 +510,20 @@
     "sse": [
       "revil"
     ],
+    "stop": [
+      "stop_djvu"
+    ],
     "suncrypt": [
       "suncrypt"
     ],
+    "synack": [
+      "synack"
+    ],
     "trigona": [
       "trigona"
+    ],
+    "vus": [
+      "stop_djvu"
     ],
     "vvv": [
       "teslacrypt"
@@ -403,8 +531,14 @@
     "wncry": [
       "wannacry"
     ],
+    "xdata": [
+      "xdata"
+    ],
     "xtbl": [
       "teslacrypt"
+    ],
+    "zeppelin": [
+      "zeppelin"
     ]
   },
   "families": [
@@ -3522,6 +3656,695 @@
         "T1021.001",
         "T1567"
       ]
+    },
+    {
+      "aliases": [
+        "STOP",
+        "Djvu",
+        "STOP/Djvu",
+        "DJVU"
+      ],
+      "description": "High-volume consumer RaaS; the DjVu variant is one of the most widespread families, with frequent marker-extension rotations and a file-infostealer side payload.",
+      "double_extortion": false,
+      "extensions": [
+        "djvu",
+        "stop",
+        "rumba",
+        "vus",
+        "coharos",
+        "domino",
+        "karl",
+        "mzlq",
+        "npsk",
+        "reco"
+      ],
+      "first_seen": 2018,
+      "id": "stop_djvu",
+      "initial_access": [
+        "malicious downloads",
+        "cracked software",
+        "adware bundles",
+        "phishing"
+      ],
+      "model": "RaaS",
+      "name": "STOP / DjVu",
+      "platforms": [
+        "Windows"
+      ],
+      "ransom_notes": [
+        "_readme.txt"
+      ],
+      "references": [
+        "https://www.cisa.gov/stopransomware/stop-djvu"
+      ],
+      "status": "active",
+      "targets": [
+        "consumer",
+        "SMB"
+      ],
+      "ttps": [
+        "T1486",
+        "T1490",
+        "T1204.001",
+        "T1204.002"
+      ]
+    },
+    {
+      "aliases": [
+        "CrySiS",
+        "Dharma",
+        ".dharma",
+        "Dharma Ransomware"
+      ],
+      "description": "RaaS active since 2016, spread through RDP brute force and phishing; appends a per-victim extension after the original file extension.",
+      "double_extortion": false,
+      "extensions": [
+        "dharma",
+        "crysis",
+        "cezar",
+        "bgtx"
+      ],
+      "first_seen": 2016,
+      "id": "dharma",
+      "initial_access": [
+        "RDP brute force",
+        "phishing",
+        "exploited vulnerabilities"
+      ],
+      "model": "RaaS",
+      "name": "Dharma / CrySiS",
+      "platforms": [
+        "Windows"
+      ],
+      "ransom_notes": [
+        "how_to_back_up_your_files.txt",
+        "how_to_recover_your_files.txt"
+      ],
+      "references": [
+        "https://www.cisa.gov/stopransomware"
+      ],
+      "status": "active",
+      "targets": [
+        "SMB",
+        "enterprise"
+      ],
+      "ttps": [
+        "T1486",
+        "T1490",
+        "T1021.001",
+        "T1110"
+      ]
+    },
+    {
+      "aliases": [
+        "Zeppelin",
+        "Buran"
+      ],
+      "description": "RaaS derived from VegaLocker, used mostly against Windows, Linux and ESXi hosts; often delivered by initial-access brokers.",
+      "double_extortion": false,
+      "extensions": [
+        "zeppelin"
+      ],
+      "first_seen": 2019,
+      "id": "zeppelin",
+      "initial_access": [
+        "RDP",
+        "VPN",
+        "valid accounts"
+      ],
+      "model": "RaaS",
+      "name": "Zeppelin",
+      "platforms": [
+        "Windows",
+        "Linux",
+        "ESXi"
+      ],
+      "ransom_notes": [
+        "README.txt"
+      ],
+      "references": [
+        "https://www.cisa.gov/stopransomware"
+      ],
+      "status": "active",
+      "targets": [
+        "enterprise",
+        "SMB"
+      ],
+      "ttps": [
+        "T1486",
+        "T1490",
+        "T1021.001",
+        "T1078"
+      ]
+    },
+    {
+      "aliases": [
+        "Snatch",
+        "Snatch Team"
+      ],
+      "description": "RaaS known for rebooting victims into Safe Mode to bypass security tools before encryption.",
+      "double_extortion": true,
+      "extensions": [
+        "snatch"
+      ],
+      "first_seen": 2018,
+      "id": "snatch",
+      "initial_access": [
+        "RDP",
+        "exploited vulnerabilities",
+        "valid accounts"
+      ],
+      "model": "RaaS",
+      "name": "Snatch",
+      "platforms": [
+        "Windows"
+      ],
+      "ransom_notes": [
+        "README.txt"
+      ],
+      "references": [
+        "https://www.cisa.gov/stopransomware"
+      ],
+      "status": "active",
+      "targets": [
+        "enterprise",
+        "SMB"
+      ],
+      "ttps": [
+        "T1486",
+        "T1490",
+        "T1562.001",
+        "T1021.001"
+      ]
+    },
+    {
+      "aliases": [
+        "MegaCortex"
+      ],
+      "description": "Targeted ransomware using a hybrid encryptor; linked to delivery through compromised managed service providers.",
+      "double_extortion": false,
+      "extensions": [
+        "megacortex",
+        "m3g4c0rtx"
+      ],
+      "first_seen": 2019,
+      "id": "megacortex",
+      "initial_access": [
+        "compromised MSP",
+        "RDP",
+        "phishing"
+      ],
+      "model": "closed group",
+      "name": "MegaCortex",
+      "platforms": [
+        "Windows"
+      ],
+      "ransom_notes": [
+        "README.txt"
+      ],
+      "references": [
+        "https://www.cisa.gov/stopransomware"
+      ],
+      "status": "inactive",
+      "targets": [
+        "enterprise"
+      ],
+      "ttps": [
+        "T1486",
+        "T1490",
+        "T1021.001",
+        "T1567"
+      ]
+    },
+    {
+      "aliases": [
+        "BlueSky",
+        "Blue Sky"
+      ],
+      "description": "RaaS targeting Windows and VMware ESXi hosts, active since 2024 with a leak site for double extortion.",
+      "double_extortion": true,
+      "extensions": [
+        "bluesky"
+      ],
+      "first_seen": 2024,
+      "id": "bluesky",
+      "initial_access": [
+        "exploited vulnerabilities",
+        "VPN",
+        "RDP"
+      ],
+      "model": "RaaS",
+      "name": "BlueSky",
+      "platforms": [
+        "Windows",
+        "ESXi"
+      ],
+      "ransom_notes": [
+        "README.txt"
+      ],
+      "references": [
+        "https://www.cisa.gov/stopransomware"
+      ],
+      "status": "active",
+      "targets": [
+        "enterprise",
+        "critical infrastructure"
+      ],
+      "ttps": [
+        "T1486",
+        "T1490",
+        "T1133",
+        "T1489"
+      ]
+    },
+    {
+      "aliases": [
+        "Eldorado"
+      ],
+      "description": "RaaS active since 2024 targeting Windows, Linux and ESXi; cross-platform encryptors for Windows and VMware ESXi.",
+      "double_extortion": true,
+      "extensions": [
+        "eldorado"
+      ],
+      "first_seen": 2024,
+      "id": "eldorado",
+      "initial_access": [
+        "RDP",
+        "exploited vulnerabilities",
+        "valid accounts"
+      ],
+      "model": "RaaS",
+      "name": "Eldorado",
+      "platforms": [
+        "Windows",
+        "Linux",
+        "ESXi"
+      ],
+      "ransom_notes": [
+        "README.txt"
+      ],
+      "references": [
+        "https://www.cisa.gov/stopransomware"
+      ],
+      "status": "active",
+      "targets": [
+        "enterprise",
+        "SMB"
+      ],
+      "ttps": [
+        "T1486",
+        "T1490",
+        "T1489",
+        "T1021.001"
+      ]
+    },
+    {
+      "aliases": [
+        "Cerber",
+        "Cerber Ransomware"
+      ],
+      "description": "Early RaaS (2016) that pioneered affiliate recruitment and ransom-note audio; encrypted filenames use numbered extensions.",
+      "double_extortion": false,
+      "extensions": [
+        "cerber",
+        "cerber2",
+        "cerber3"
+      ],
+      "first_seen": 2016,
+      "id": "cerber",
+      "initial_access": [
+        "phishing",
+        "malvertising",
+        "exploit kits"
+      ],
+      "model": "RaaS",
+      "name": "Cerber",
+      "platforms": [
+        "Windows"
+      ],
+      "ransom_notes": [
+        "# DECRYPT MY FILES #.txt"
+      ],
+      "references": [
+        "https://www.cisa.gov/stopransomware"
+      ],
+      "status": "inactive",
+      "targets": [
+        "consumer",
+        "SMB"
+      ],
+      "ttps": [
+        "T1486",
+        "T1490",
+        "T1204.001"
+      ]
+    },
+    {
+      "aliases": [
+        "CryptXXX",
+        "UltraCrypter"
+      ],
+      "description": "Ransomware family delivered through Angler and Neutrino exploit kits; renamed encrypted files with a crypt extension.",
+      "double_extortion": false,
+      "extensions": [
+        "cryptxxx",
+        "cryp1",
+        "crypz"
+      ],
+      "first_seen": 2016,
+      "id": "cryptxxx",
+      "initial_access": [
+        "exploit kits",
+        "malvertising"
+      ],
+      "model": "closed group",
+      "name": "CryptXXX",
+      "platforms": [
+        "Windows"
+      ],
+      "ransom_notes": [
+        "README.txt"
+      ],
+      "references": [
+        "https://www.cisa.gov/stopransomware"
+      ],
+      "status": "inactive",
+      "targets": [
+        "consumer",
+        "SMB"
+      ],
+      "ttps": [
+        "T1486",
+        "T1490",
+        "T1189"
+      ]
+    },
+    {
+      "aliases": [
+        "Sage",
+        "Sage 2.0"
+      ],
+      "description": "Ransomware distributed through malicious spam with a HTA attachment; later variants used a .sage extension.",
+      "double_extortion": false,
+      "extensions": [
+        "sage"
+      ],
+      "first_seen": 2017,
+      "id": "sage",
+      "initial_access": [
+        "phishing"
+      ],
+      "model": "closed group",
+      "name": "Sage",
+      "platforms": [
+        "Windows"
+      ],
+      "ransom_notes": [
+        "README.txt"
+      ],
+      "references": [
+        "https://www.cisa.gov/stopransomware"
+      ],
+      "status": "inactive",
+      "targets": [
+        "consumer",
+        "SMB"
+      ],
+      "ttps": [
+        "T1486",
+        "T1490",
+        "T1566.001"
+      ]
+    },
+    {
+      "aliases": [
+        "Scarab"
+      ],
+      "description": "Ransomware family primarily spread through spam and RDP compromises; one of the first to use widespread .scarab extensions.",
+      "double_extortion": false,
+      "extensions": [
+        "scarab"
+      ],
+      "first_seen": 2017,
+      "id": "scarab",
+      "initial_access": [
+        "spam",
+        "RDP"
+      ],
+      "model": "RaaS",
+      "name": "Scarab",
+      "platforms": [
+        "Windows"
+      ],
+      "ransom_notes": [
+        "README.txt"
+      ],
+      "references": [
+        "https://www.cisa.gov/stopransomware"
+      ],
+      "status": "inactive",
+      "targets": [
+        "SMB",
+        "enterprise"
+      ],
+      "ttps": [
+        "T1486",
+        "T1490",
+        "T1021.001"
+      ]
+    },
+    {
+      "aliases": [
+        "Globe",
+        "GlobeImposter"
+      ],
+      "description": "Ransomware family and its GlobeImposter variants, spread by RDP brute force and phishing; multiple numbered generations.",
+      "double_extortion": false,
+      "extensions": [
+        "globe"
+      ],
+      "first_seen": 2016,
+      "id": "globe",
+      "initial_access": [
+        "RDP brute force",
+        "phishing"
+      ],
+      "model": "RaaS",
+      "name": "Globe",
+      "platforms": [
+        "Windows"
+      ],
+      "ransom_notes": [
+        "README.txt"
+      ],
+      "references": [
+        "https://www.cisa.gov/stopransomware"
+      ],
+      "status": "inactive",
+      "targets": [
+        "SMB",
+        "enterprise"
+      ],
+      "ttps": [
+        "T1486",
+        "T1490",
+        "T1110",
+        "T1021.001"
+      ]
+    },
+    {
+      "aliases": [
+        "XData"
+      ],
+      "description": "Ransomware used in targeted attacks, including Ukraine, with a custom .xdata extension.",
+      "double_extortion": false,
+      "extensions": [
+        "xdata"
+      ],
+      "first_seen": 2016,
+      "id": "xdata",
+      "initial_access": [
+        "phishing",
+        "supply chain"
+      ],
+      "model": "closed group",
+      "name": "XData",
+      "platforms": [
+        "Windows"
+      ],
+      "ransom_notes": [
+        "README.txt"
+      ],
+      "references": [
+        "https://www.cisa.gov/stopransomware"
+      ],
+      "status": "inactive",
+      "targets": [
+        "enterprise",
+        "government"
+      ],
+      "ttps": [
+        "T1486",
+        "T1490",
+        "T1195"
+      ]
+    },
+    {
+      "aliases": [
+        "SynAck"
+      ],
+      "description": "Ransomware that used process-ghosting trickery and RDP compromise to encrypt Windows hosts.",
+      "double_extortion": false,
+      "extensions": [
+        "synack"
+      ],
+      "first_seen": 2017,
+      "id": "synack",
+      "initial_access": [
+        "RDP",
+        "phishing"
+      ],
+      "model": "closed group",
+      "name": "SynAck",
+      "platforms": [
+        "Windows"
+      ],
+      "ransom_notes": [
+        "README.txt"
+      ],
+      "references": [
+        "https://www.cisa.gov/stopransomware"
+      ],
+      "status": "inactive",
+      "targets": [
+        "enterprise",
+        "SMB"
+      ],
+      "ttps": [
+        "T1486",
+        "T1490",
+        "T1021.001"
+      ]
+    },
+    {
+      "aliases": [
+        "SamSam",
+        "MSIL"
+      ],
+      "description": "Targeted ransomware operated by a small group; exploited unpatched servers and weak RDP credentials, notably against healthcare and local government.",
+      "double_extortion": false,
+      "extensions": [
+        "samsam"
+      ],
+      "first_seen": 2015,
+      "id": "samsam",
+      "initial_access": [
+        "exploited vulnerabilities",
+        "RDP brute force"
+      ],
+      "model": "closed group",
+      "name": "SamSam",
+      "platforms": [
+        "Windows"
+      ],
+      "ransom_notes": [
+        "README.txt"
+      ],
+      "references": [
+        "https://www.cisa.gov/stopransomware"
+      ],
+      "status": "inactive",
+      "targets": [
+        "healthcare",
+        "government",
+        "education"
+      ],
+      "ttps": [
+        "T1486",
+        "T1490",
+        "T1190",
+        "T1021.001"
+      ]
+    },
+    {
+      "aliases": [
+        "Hermes",
+        "HERMES"
+      ],
+      "description": "Ransomware family sold as a kit and later used by the Ryuk operators as a stepping stone; two versions were publicly advertised.",
+      "double_extortion": false,
+      "extensions": [
+        "hermes"
+      ],
+      "first_seen": 2017,
+      "id": "hermes",
+      "initial_access": [
+        "phishing",
+        "malvertising",
+        "supply chain"
+      ],
+      "model": "RaaS",
+      "name": "Hermes",
+      "platforms": [
+        "Windows"
+      ],
+      "ransom_notes": [
+        "README.txt"
+      ],
+      "references": [
+        "https://www.cisa.gov/stopransomware"
+      ],
+      "status": "inactive",
+      "targets": [
+        "enterprise",
+        "finance"
+      ],
+      "ttps": [
+        "T1486",
+        "T1490",
+        "T1204.001"
+      ]
+    },
+    {
+      "aliases": [
+        "BitPaymer",
+        "FriedEx"
+      ],
+      "description": "Targeted ransomware used by the Indrik Spider group (TA505 / Dridex lineage); custom builds for specific victims.",
+      "double_extortion": false,
+      "extensions": [
+        "bitpaymer"
+      ],
+      "first_seen": 2017,
+      "id": "bitpaymer",
+      "initial_access": [
+        "phishing",
+        "Dridex",
+        "RDP"
+      ],
+      "model": "closed group",
+      "name": "BitPaymer",
+      "platforms": [
+        "Windows"
+      ],
+      "ransom_notes": [
+        "README.txt"
+      ],
+      "references": [
+        "https://www.cisa.gov/stopransomware"
+      ],
+      "status": "inactive",
+      "targets": [
+        "enterprise",
+        "finance",
+        "manufacturing"
+      ],
+      "ttps": [
+        "T1486",
+        "T1490",
+        "T1566",
+        "T1021.001"
+      ]
     }
   ],
   "license": "MIT",
@@ -3534,9 +4357,9 @@
     "Talus field observations and detection engineering notes"
   ],
   "stats": {
-    "extension_count": 80,
-    "families_with_extensions": 62,
-    "family_count": 76
+    "extension_count": 114,
+    "families_with_extensions": 79,
+    "family_count": 93
   },
-  "updated": "2026-11-16"
+  "updated": "2026-12-20"
 }

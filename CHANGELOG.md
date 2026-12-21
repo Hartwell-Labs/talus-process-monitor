@@ -2,6 +2,42 @@
 
 All notable changes to talus-process-monitor will be documented in this file.
 
+## [0.9.0] - 2026-12-20
+
+### Added
+- Braille rate strip: the three separate RATES line charts are replaced by one
+  built-in braille waveform (2×4 dots per cell) overlay — exec/s (green),
+  open/s (cyan) and alert/s (red) on a shared timeline with dotted guides.
+  The renderer is a small self-contained module (`src/tui/braille.rs`), so it
+  adds no dependency (the `dotmax` crate pulls Ratatui 0.29 and a second
+  crossterm, which is why it was not used).
+- MeMLP `exfil` head: a fourth specialist module (10 → 12 → 2) scores network
+  egress paired with bulk or high-entropy file activity. Alerts now carry
+  `E:normal/suspect`, `Assessment::is_threat()` covers it, and the model grows
+  from 1,031 to 1,189 parameters. Existing checkpoints without the `exfil`
+  field load with a deterministic pre-fitted head — no version bump needed.
+- Ransomware knowledge base expanded from 76 to 93 families (80 → 114
+  marker extensions, 15 → 19 ransom-note names): STOP/DjVu, Dharma/CrySiS,
+  Zeppelin, Snatch, MegaCortex, BlueSky, Eldorado, Cerber, CryptXXX, Sage,
+  Scarab, Globe, XData, SynAck, SamSam, Hermes and BitPaymer. `knowledge.ext`
+  is the source; `.json`, `.markers` and `.notes` were regenerated from it.
+
+### Changed
+- FrankenTUI upgraded from 0.6.0 to 0.7.0 (the newest release that builds on
+  stable Rust; 0.9+ uses nightly-only `#![feature]` gates).
+- Core/TUI boundary: the monitor poll thread and the immutable snapshot types
+  moved out of `tui.rs` into `src/dashboard.rs`. The dashboard only receives
+  `DashboardSnapshot` values over a channel and never reads monitor internals.
+- The TUI is now an optional feature (`tui`, enabled by default).
+  `cargo build --no-default-features` builds the headless detection core with
+  no ftui, no crossterm and no palette code; `talus-monitor` then supports
+  `--plain` / `--json` and refuses TUI mode with a clear message, and
+  `talus-config` / `talus config` fall back to printing the config.
+- Palette gating: `theme::Background` stays in the core (config files use it),
+  while `Theme` and the colour accessors compile only with the `tui` feature.
+- Refactoring: removed the per-chart label overlay helper and the chart
+  imports from the TUI; the rate strip is one render path instead of three.
+
 ## [0.8.6] - 2026-11-16
 
 ### Changed

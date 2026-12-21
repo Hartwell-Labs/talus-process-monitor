@@ -190,9 +190,9 @@ dependencies = [
 
 [[package]]
 name = "bumpalo"
-version = "3.20.3"
+version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649"
+checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 
 [[package]]
 name = "bytes"
@@ -221,6 +221,12 @@ name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
+
+[[package]]
+name = "cfg_aliases"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "chrono"
@@ -699,10 +705,11 @@ dependencies = [
 
 [[package]]
 name = "ftui"
-version = "0.6.0"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ce3570c36c63707251170aff6778ce2336055ff1e47ad4f83453ab4ca0e05bcc"
+checksum = "ae0ca9943323b42c8a7392ac3370632639e9d673acc767776571da597192bd26"
 dependencies = [
+ "ftui-a11y",
  "ftui-core",
  "ftui-extras",
  "ftui-layout",
@@ -715,9 +722,9 @@ dependencies = [
 
 [[package]]
 name = "ftui-a11y"
-version = "0.6.0"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "51d27f8c470f267a8480dc81d93c936682452b512dcaeab4b92215a2fa81aa72"
+checksum = "6bbe410badb72667a24b7eed7849330405c51b45c60eb9ac244a04b899da9cdf"
 dependencies = [
  "ahash",
  "ftui-core",
@@ -725,9 +732,9 @@ dependencies = [
 
 [[package]]
 name = "ftui-backend"
-version = "0.6.0"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0b5e91b38270c2bf340c47ee6792f1aa15c3d2c63d67768f11c097cdaf0aa610"
+checksum = "5c6bc3324b762ec301814aed4029fd682b983901917e8173a5f6af32a51ffcba"
 dependencies = [
  "ftui-core",
  "ftui-render",
@@ -735,9 +742,9 @@ dependencies = [
 
 [[package]]
 name = "ftui-core"
-version = "0.6.0"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dcbde4a176f851bd42666e72910ef7c394fde59f951ecf9137596e30ad5df9f5"
+checksum = "87fc55a9f0b062eb7e00f3b1b7b0cbbdfa22016fde90ebd23535ac6e86e92558"
 dependencies = [
  "ahash",
  "arc-swap",
@@ -755,9 +762,9 @@ dependencies = [
 
 [[package]]
 name = "ftui-extras"
-version = "0.6.0"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b333c52b3fa031eddaff194a68a1b78924852fdb233154fc2686511bfeb185cc"
+checksum = "3dd6699670e2b9707e2c29c1407e51c6cf7b77d0ef16880179742d9721eddfab"
 dependencies = [
  "ftui-core",
  "ftui-render",
@@ -771,15 +778,15 @@ dependencies = [
 
 [[package]]
 name = "ftui-i18n"
-version = "0.6.0"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "31804e7fb38ce458da60262fb5deab734950c63763fd39c5b13cacface691591"
+checksum = "77be7485365ce0a870b21bb2e52f687dbe38f1f3523430101b892d8425bd4ac6"
 
 [[package]]
 name = "ftui-layout"
-version = "0.6.0"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fc61efaa1adadc14936d57e11942d34d61d88cf01f5622ae8350f42d33aea73e"
+checksum = "e7fe06a4d5e9806e0c7142d64b1d737f561d138bc63ef33b2f729930f805cbf0"
 dependencies = [
  "ftui-core",
  "rustc-hash",
@@ -790,13 +797,14 @@ dependencies = [
 
 [[package]]
 name = "ftui-render"
-version = "0.6.0"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7280990677abf1c5d6eb14da84db5188c33a6aa6af072e3d0383597249ea8fb6"
+checksum = "458cb5599f6bf6871bc27016da4aabba2f8aaa4d57f3eeb42008a0bd8b3c497b"
 dependencies = [
  "ahash",
  "bitflags",
  "bumpalo",
+ "ftui-a11y",
  "ftui-core",
  "memchr",
  "smallvec",
@@ -806,11 +814,12 @@ dependencies = [
 
 [[package]]
 name = "ftui-runtime"
-version = "0.6.0"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d6183b11343c07b86cedfbd4cb9be97804157a9cb3c3af22ebe82a7a3e8cffaa"
+checksum = "1afa014b5a30e34a7c7cb69aa9b45ab6b97745410462deee8c96918419fd3811"
 dependencies = [
  "arc-swap",
+ "ftui-a11y",
  "ftui-backend",
  "ftui-core",
  "ftui-i18n",
@@ -818,6 +827,7 @@ dependencies = [
  "ftui-render",
  "ftui-style",
  "ftui-text",
+ "ftui-tty",
  "tracing",
  "unicode-segmentation",
  "unicode-width",
@@ -826,9 +836,9 @@ dependencies = [
 
 [[package]]
 name = "ftui-style"
-version = "0.6.0"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9b4c4c43226b06036bb50bae4c7180afca42031a1bcb12497e666f285982652c"
+checksum = "d482787e47dad74133369144a77563e9ca1598f943c171cb5d9255d090f37556"
 dependencies = [
  "ahash",
  "arc-swap",
@@ -838,9 +848,9 @@ dependencies = [
 
 [[package]]
 name = "ftui-text"
-version = "0.6.0"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "41f93c0914f3ee5b042c3ce0983a293f306b9953f8d6e7f2b09b394aab2d8eae"
+checksum = "6fa3626e73c76e14e9dd70482e0bffbfbec30efec6d8e3eaf03f401ebf9a0277"
 dependencies = [
  "ftui-core",
  "ftui-layout",
@@ -856,10 +866,24 @@ dependencies = [
 ]
 
 [[package]]
-name = "ftui-widgets"
-version = "0.6.0"
+name = "ftui-tty"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "021fec4da722917ffc9337757774ab582b218bf153a60cd97fa79256e5e7ae66"
+checksum = "eeb6fff03beac7012c2cec70dcc21baec5ee7bf73949d390dd2ae5ef3f964c6f"
+dependencies = [
+ "ftui-backend",
+ "ftui-core",
+ "ftui-render",
+ "nix",
+ "rustix",
+ "signal-hook 0.4.5",
+]
+
+[[package]]
+name = "ftui-widgets"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "178db13fa4d3dced1cef8bf0e0c2bbe88b375f561001112426250b551e4ddc1a"
 dependencies = [
  "ahash",
  "bitflags",
@@ -1429,6 +1453,18 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "tempfile",
+]
+
+[[package]]
+name = "nix"
+version = "0.31.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2bc81ce8148d3b4f3274da811f11cdd824ae661ee4ef732cdb229825cf5be7f7"
+dependencies = [
+ "bitflags",
+ "cfg-if",
+ "cfg_aliases",
+ "libc",
 ]
 
 [[package]]
@@ -2030,9 +2066,9 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "smallvec"
-version = "1.16.4"
+version = "1.16.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d0d5d4b1981b8bbbb7aed204cae5726d683d5d6ac7e74ec54122ea28f315e7c8"
+checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
 
 [[package]]
 name = "socket2"
@@ -2133,7 +2169,7 @@ dependencies = [
 
 [[package]]
 name = "talus-process-monitor"
-version = "0.8.6"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "aya",

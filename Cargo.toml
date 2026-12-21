@@ -1,7 +1,7 @@
 [package]
 repository = "https://github.com/Hartwell-Labs/talus-process-monitor"
 name = "talus-process-monitor"
-version = "0.8.6"
+version = "0.9.0"
 edition = "2021"
 description = "eBPF-based real-time process and file operation monitor with TUI"
 license = "MIT"
@@ -33,7 +33,7 @@ bytes = "1"
 chrono = "0.4"
 clap = { version = "4.6", features = ["derive"] }
 colored = "3.1"
-crossterm = "0.29"
+crossterm = { version = "0.29", optional = true }
 dirs = "7"
 ed25519-dalek = "3.0"
 hostname = "0.4"
@@ -46,16 +46,18 @@ sha2 = "0.11"
 hex = "0.4"
 urlencoding = "2"
 
-# FrankenTUI (path dependencies — full kernel)
-ftui = { version = "0.6" }
-ftui-core = { version = "0.6" }
-ftui-render = { version = "0.6" }
-ftui-runtime = { version = "0.6", features = ["crossterm-compat"] }
-ftui-layout = { version = "0.6" }
-ftui-style = { version = "0.6" }
-ftui-text = { version = "0.6" }
-ftui-widgets = { version = "0.6" }
-ftui-extras = { version = "0.6", features = ["charts", "canvas", "text-effects"] }
+# FrankenTUI — optional: the detection core (lib, plain/JSON output, daemon)
+# builds without any UI dependency. Enable the `tui` feature (default) for the
+# dashboard and the configurator.
+ftui = { version = "0.7", optional = true }
+ftui-core = { version = "0.7", optional = true }
+ftui-render = { version = "0.7", optional = true }
+ftui-runtime = { version = "0.7", features = ["crossterm-compat"], optional = true }
+ftui-layout = { version = "0.7", optional = true }
+ftui-style = { version = "0.7", optional = true }
+ftui-text = { version = "0.7", optional = true }
+ftui-widgets = { version = "0.7", optional = true }
+ftui-extras = { version = "0.7", features = ["charts", "canvas", "text-effects"], optional = true }
 
 # TLS for web dashboard
 
@@ -63,7 +65,21 @@ ftui-extras = { version = "0.6", features = ["charts", "canvas", "text-effects"]
 # `server` + `service`; the `auto` conn builder additionally needs http1/http2)
 
 [features]
-default = []
+default = ["tui"]
+# The dashboard (talus-monitor), the interactive configurator and their palettes.
+# Build with `--no-default-features` for a headless core: no ftui, no crossterm.
+tui = [
+    "dep:crossterm",
+    "dep:ftui",
+    "dep:ftui-core",
+    "dep:ftui-render",
+    "dep:ftui-runtime",
+    "dep:ftui-layout",
+    "dep:ftui-style",
+    "dep:ftui-text",
+    "dep:ftui-widgets",
+    "dep:ftui-extras",
+]
 # Enables test-only license verification key. The corresponding private key
 # lives ONLY in the test feature — it is never compiled into release builds.
 # CI asserts that `cargo build --release` contains no test key.

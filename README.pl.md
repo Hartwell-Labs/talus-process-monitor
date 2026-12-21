@@ -75,7 +75,7 @@ Oczekiwany wynik: w ciągu **~1 sekundy** Talus odpala alert i wysyła `SIGKILL`
 | **Ranking plików** | Najczęściej otwierane pliki z entropią Shannona (wykrywa losowe/szyfrowane nazwy) |
 | **Pojedyncza binarka** | Pełne LTO, `panic = "abort"`, bez symboli — 6,7 MB TUI, ~20 MB Enterprise |
 | **SIEM** | Kafka (lz4), ClickHouse (MergeTree), MemGraph (grafy procesów, Cypher) |
-| **Silnik neuronowy MeMLP** | Opcjonalny `--memlp`: wbudowany wytrenowany checkpoint (7 rodzin + goodware), trening online, checkpointy JSON |
+| **Silnik neuronowy MeMLP** | Opcjonalny `--memlp`: 4 moduły (ransomware, lateral, persistence, exfil), wbudowany wytrenowany checkpoint, trening online, checkpointy JSON |
 | **Konfigurator** | `talus-config` / `talus config`: trwałe ustawienia monitora i motywu TUI |
 
 ## Wymagania
@@ -98,6 +98,8 @@ Oczekiwany wynik: w ciągu **~1 sekundy** Talus odpala alert i wysyła `SIGKILL`
 | `?` | Pomoc |
 
 **7 paneli:** EVENTS · PROCESSES · NETWORK · TOP FILES · FILE TYPES · ALERTS · HEATMAP
+
+Na dole pasek **RATES** to wykres braille (2×4 punkty na komórkę): exec/s, open/s i alert/s na jednej osi czasu, z kropkowanymi liniami pomocniczymi i aktualnymi wartościami w tytule. Rdzeń detekcji buduje się też bez TUI: `cargo build --release --no-default-features` (bez ftui i crossterm, zostaje `--plain` / `--json`).
 
 ## Dashboard webowy (opcjonalny)
 
@@ -124,7 +126,7 @@ Dwie edycje — **Community** (darmowa, MIT) i **Enterprise** (jednorazowa płat
 
 | Funkcja | Community | Enterprise |
 |---|:---:|:---:|
-| Monitorowanie eBPF + TUI (7 paneli) | ✅ | ✅ |
+| Monitorowanie eBPF + TUI (7 paneli, wykres braille) | ✅ | ✅ |
 | Alerty ransomware | ✅ | ✅ |
 | Auto-kill (tryb EDR) | ❌ | ✅ |
 | Dashboard webowy + REST API | ❌ | ✅ |

@@ -44,7 +44,9 @@
 pub mod audit;
 pub mod cli;
 pub mod config;
+#[cfg(feature = "tui")]
 pub mod config_tui;
+pub mod dashboard;
 pub mod knowledge;
 pub mod license;
 pub mod memlp;
@@ -52,6 +54,7 @@ pub mod monitor;
 pub mod sandbox;
 pub mod storage;
 pub mod theme;
+#[cfg(feature = "tui")]
 pub mod tui;
 pub mod update;
 pub mod watchdog;
