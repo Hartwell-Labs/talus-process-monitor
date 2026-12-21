@@ -1742,8 +1742,13 @@ impl App_ {
         let last_exec = self.rate_chart.last().map(|&(_, v)| v).unwrap_or(0.0) as u64;
         let last_open = self.open_chart.last().map(|&(_, v)| v).unwrap_or(0.0) as u64;
         let last_alert = self.alert_chart.last().map(|&(_, v)| v).unwrap_or(0.0) as u64;
+        let fps = if self.tick_period.is_zero() {
+            0
+        } else {
+            (1.0 / self.tick_period.as_secs_f64()).round() as u64
+        };
         let title = format!(
-            " RATES (last {}s) · braille · exec {}/s  open {}/s  alert {}/s ",
+            " RATES (last {}s) · braille · {fps} fps · exec {}/s  open {}/s  alert {}/s ",
             self.rates.len(),
             last_exec,
             last_open,
