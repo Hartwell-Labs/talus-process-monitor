@@ -55,6 +55,12 @@ All notable changes to talus-process-monitor will be documented in this file.
   --release --locked --manifest-path installer/Cargo.toml` step failed and the
   release went out without `talus-tui`, `talus-installer` or checksums. The
   lockfile is regenerated to match the 0.9.0 tree.
+- Release signing now writes a Sigstore bundle (`*.sigstore.json`, plus
+  `*.pem` and `*.sig`) and the workflow fails when cosign signing fails instead
+  of silently skipping it. `talus update --install` verifies the bundle with
+  `cosign verify-blob --bundle`, and when `cosign` is missing it offers to
+  download the official binary into `~/.local/bin` (checked against cosign's
+  published SHA-256) instead of failing with an install instruction.
 
 ## [0.8.6] - 2026-11-16
 

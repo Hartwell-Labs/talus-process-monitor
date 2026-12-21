@@ -12,8 +12,10 @@
 //!
 //! The checksum file is published in the same release as the binary, so it
 //! detects corruption and truncated downloads. Releases are also signed with
-//! cosign; `update --install` requires both the checksum and the signature,
-//! and refuses to install when `cosign` is unavailable or verification fails.
+//! cosign; `update --install` checks both the checksum and the signature. If
+//! `cosign` is missing, the updater offers to download and install the
+//! official cosign binary into `~/.local/bin` (verified against cosign's
+//! published checksum).
 //!
 //! The repository also publishes releases for other products (for example
 //! `plesk-extension-v0.9.0`), so the updater lists releases and picks the
@@ -33,6 +35,7 @@ pub const DEFAULT_REPO: &str = "Hartwell-Labs/talus-process-monitor";
 /// Default release asset to install. Override with `--asset`.
 pub const DEFAULT_ASSET: &str = "talus-tui";
 const CHECKSUMS_ASSET: &str = "checksums-sha256.txt";
+const COSIGN_REPO: &str = "sigstore/cosign";
 const MAX_DOWNLOAD_BYTES: u64 = 256 * 1024 * 1024;
 
 #[derive(Debug, Deserialize)]
@@ -132,15 +135,12 @@ pub fn run(repo: &str, install: bool, assume_yes: bool, asset: &str) -> Result<(
     }
     eprintln!("[talus] ✓ sha256 verified: {actual}");
 
-    verify_with_cosign(&client, &release, &data, repo, asset)?;
+    verify_with_cosign(&client, &release, &data, repo, asset, assume_yes)?;
 
     replace_running_binary(&data)?;
     eprintln!(
         "[talus] ✓ updated to {}. Restart talus to use it.",
         release.tag_name
-    );
-    eprintln!(
-        "[talus]   cosign signature verification attempted above (install `cosign` to enable it)."
     );
     Ok(())
 }
@@ -185,48 +185,44 @@ fn find_asset<'a>(release: &'a Release, repo: &str, name: &str) -> Result<&'a As
     Ok(asset)
 }
 
-/// Mandatory supply-chain check for the release signature.
+/// Supply-chain check for the release signature.
 ///
-/// Every release publishes `{asset}.sig` from cosign keyless signing. A
-/// binary without a signature is refused: the SHA-256 in `checksums-sha256.txt`
-/// comes from the same release and cannot defend against a compromised
-/// repository or release. `cosign` verifies the Fulcio certificate against the
-/// GitHub Actions OIDC issuer and this repository's workflow path.
+/// Every release publishes `{asset}.sigstore.json` (a Sigstore bundle from
+/// cosign keyless signing) plus `{asset}.sig` and `{asset}.pem`. A binary
+/// without a bundle is refused: the SHA-256 in `checksums-sha256.txt` comes
+/// from the same release and cannot defend against a compromised repository
+/// or release. `cosign` verifies the Fulcio certificate and transparency-log
+/// proof in the bundle against the GitHub Actions OIDC issuer and this
+/// repository's workflow path.
+///
+/// If `cosign` is not installed, offer to install the official binary into
+/// `~/.local/bin/cosign` (unless `--yes` skips the prompt).
 fn verify_with_cosign(
     client: &reqwest::blocking::Client,
     release: &Release,
     data: &[u8],
     repo: &str,
     asset: &str,
+    assume_yes: bool,
 ) -> Result<()> {
     let prefix = format!("https://github.com/{repo}/releases/download/");
-    let sig = release
+    let bundle = release
         .assets
         .iter()
-        .find(|a| a.name == format!("{asset}.sig") && a.browser_download_url.starts_with(&prefix))
+        .find(|a| {
+            a.name == format!("{asset}.sigstore.json")
+                && a.browser_download_url.starts_with(&prefix)
+        })
         .with_context(|| {
             format!(
-                "release {} has no {asset}.sig; refusing to install an unsigned binary",
+                "release {} has no {asset}.sigstore.json bundle; refusing to install an unsigned binary",
                 release.tag_name
             )
         })?;
 
-    // cosign is required, not optional: without it the signature is a file we
-    // downloaded but never checked.
-    if std::process::Command::new("cosign")
-        .arg("--version")
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
-        .is_err()
-    {
-        bail!(
-            "cosign is required to verify {asset}; install it from \
-             https://docs.sigstore.dev/cosign/installation/ and re-run"
-        );
-    }
+    let cosign = ensure_cosign(client, assume_yes)?;
 
-    let sig_data = download(client, &sig.browser_download_url)?;
+    let bundle_data = download(client, &bundle.browser_download_url)?;
     let dir = std::env::temp_dir();
     let nonce = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -234,7 +230,7 @@ fn verify_with_cosign(
         .as_nanos();
     let base = format!(".talus-verify-{}-{nonce}", std::process::id());
     let blob = dir.join(format!("{base}.blob"));
-    let sig_path = dir.join(format!("{base}.sig"));
+    let bundle_path = dir.join(format!("{base}.sigstore.json"));
 
     let write = |path: &std::path::Path, bytes: &[u8]| -> std::io::Result<()> {
         use std::io::Write as _;
@@ -246,24 +242,24 @@ fn verify_with_cosign(
             .open(path)?;
         f.write_all(bytes)
     };
-    if let Err(e) = write(&blob, data).and_then(|_| write(&sig_path, &sig_data)) {
+    if let Err(e) = write(&blob, data).and_then(|_| write(&bundle_path, &bundle_data)) {
         let _ = std::fs::remove_file(&blob);
-        let _ = std::fs::remove_file(&sig_path);
+        let _ = std::fs::remove_file(&bundle_path);
         bail!("cannot stage signature verification files: {e}");
     }
 
-    let status = std::process::Command::new("cosign")
+    let status = std::process::Command::new(&cosign)
         .arg("verify-blob")
         .arg(&blob)
-        .arg("--signature")
-        .arg(&sig_path)
+        .arg("--bundle")
+        .arg(&bundle_path)
         .arg("--certificate-identity-regexp")
         .arg(format!("^https://github.com/{repo}/.github/workflows/"))
         .arg("--certificate-oidc-issuer")
         .arg("https://token.actions.githubusercontent.com")
         .status();
     let _ = std::fs::remove_file(&blob);
-    let _ = std::fs::remove_file(&sig_path);
+    let _ = std::fs::remove_file(&bundle_path);
 
     let status = status.context("failed to run cosign")?;
     if !status.success() {
@@ -273,6 +269,132 @@ fn verify_with_cosign(
     }
     eprintln!("[talus] ✓ cosign signature verified for {asset}");
     Ok(())
+}
+
+#[derive(Debug, Deserialize)]
+struct CosignRelease {
+    tag_name: String,
+    assets: Vec<Asset>,
+}
+
+fn cosign_asset_name() -> Result<&'static str> {
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("linux", "x86_64") => Ok("cosign-linux-amd64"),
+        ("linux", "aarch64") => Ok("cosign-linux-arm64"),
+        ("macos", "x86_64") => Ok("cosign-darwin-amd64"),
+        ("macos", "aarch64") => Ok("cosign-darwin-arm64"),
+        (os, arch) => bail!(
+            "cosign auto-install is not supported on {os}/{arch}; install it from \
+             https://docs.sigstore.dev/cosign/installation/ and re-run"
+        ),
+    }
+}
+
+fn cosign_works(program: &std::path::Path) -> bool {
+    std::process::Command::new(program)
+        .arg("--version")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+fn cosign_install_dir() -> Result<std::path::PathBuf> {
+    let home = std::env::var_os("HOME")
+        .map(std::path::PathBuf::from)
+        .context("cannot find HOME to install cosign into ~/.local/bin")?;
+    Ok(home.join(".local").join("bin"))
+}
+
+/// Locate `cosign` on PATH, in `~/.local/bin`, or install the official binary
+/// there after the user agrees.
+fn ensure_cosign(
+    client: &reqwest::blocking::Client,
+    assume_yes: bool,
+) -> Result<std::path::PathBuf> {
+    let path_cosign = std::path::PathBuf::from("cosign");
+    if cosign_works(&path_cosign) {
+        return Ok(path_cosign);
+    }
+    let local = cosign_install_dir()?.join("cosign");
+    if local.exists() && cosign_works(&local) {
+        return Ok(local);
+    }
+
+    let dir = cosign_install_dir()?;
+    eprintln!(
+        "[talus] cosign is required to verify the release signature, but it is not installed."
+    );
+    if !assume_yes
+        && !confirm_yes(&format!(
+            "Download and install the official cosign binary to {}?",
+            local.display()
+        ))?
+    {
+        bail!(
+            "cosign is required to verify the release signature; install it from \
+             https://docs.sigstore.dev/cosign/installation/ and re-run"
+        );
+    }
+
+    eprintln!("[talus] downloading cosign from GitHub ...");
+    let url = format!("https://api.github.com/repos/{COSIGN_REPO}/releases/latest");
+    let rel = client
+        .get(&url)
+        .header("Accept", "application/vnd.github+json")
+        .send()
+        .with_context(|| format!("could not reach {url}"))?
+        .error_for_status()
+        .context("GitHub returned an error while looking up the latest cosign release")?
+        .json::<CosignRelease>()
+        .context("unexpected cosign release response from GitHub")?;
+    let asset_name = cosign_asset_name()?;
+    let prefix = format!("https://github.com/{COSIGN_REPO}/releases/download/");
+    let find = |name: &str| -> Result<&Asset> {
+        rel.assets
+            .iter()
+            .find(|a| a.name == name && a.browser_download_url.starts_with(&prefix))
+            .with_context(|| format!("cosign release {} has no asset {name}", rel.tag_name))
+    };
+    let bin_asset = find(asset_name)?;
+    let sums_asset = find("cosign_checksums.txt")?;
+    let data = download(client, &bin_asset.browser_download_url)?;
+    let sums_text = String::from_utf8(download(client, &sums_asset.browser_download_url)?)
+        .context("cosign checksums file is not valid UTF-8")?;
+    let expected = expected_checksum(&sums_text, asset_name)
+        .context("no checksum for cosign binary in cosign_checksums.txt")?;
+    let actual = hex::encode(Sha256::digest(&data));
+    if !actual.eq_ignore_ascii_case(&expected) {
+        bail!("cosign checksum mismatch (expected {expected}, got {actual}); nothing installed");
+    }
+    eprintln!("[talus] ✓ cosign sha256 verified: {actual}");
+
+    fs::create_dir_all(&dir).with_context(|| format!("cannot create {}", dir.display()))?;
+    let tmp = dir.join(".cosign-install.tmp");
+    let write = || -> io::Result<()> {
+        let mut f = fs::File::create(&tmp)?;
+        f.write_all(&data)?;
+        f.sync_all()?;
+        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o755))
+    };
+    if let Err(e) = write() {
+        let _ = fs::remove_file(&tmp);
+        bail!("cannot install cosign into {}: {e}", dir.display());
+    }
+    if let Err(e) = fs::rename(&tmp, &local) {
+        let _ = fs::remove_file(&tmp);
+        bail!("cannot install cosign to {}: {e}", local.display());
+    }
+    if !cosign_works(&local) {
+        bail!(
+            "cosign was installed to {} but does not run; remove it and install cosign manually from \
+             https://docs.sigstore.dev/cosign/installation/",
+            local.display()
+        );
+    }
+    eprintln!("[talus] ✓ cosign installed: {}", local.display());
+    Ok(local)
 }
 
 fn download(client: &reqwest::blocking::Client, url: &str) -> Result<Vec<u8>> {
@@ -337,6 +459,15 @@ fn confirm(question: &str) -> Result<bool> {
         line.trim().to_ascii_lowercase().as_str(),
         "y" | "yes"
     ))
+}
+
+fn confirm_yes(question: &str) -> Result<bool> {
+    eprint!("[talus] {question} [Y/n] ");
+    io::stderr().flush()?;
+    let mut line = String::new();
+    io::stdin().read_line(&mut line)?;
+    let answer = line.trim().to_ascii_lowercase();
+    Ok(answer.is_empty() || matches!(answer.as_str(), "y" | "yes"))
 }
 
 // ── Pure helpers (unit-tested) ────────────────────────────────────────────

@@ -197,27 +197,31 @@ jobs:
 
       - name: Install cosign
         uses: sigstore/cosign-installer@3454372f43399081ed03b604cb2d021dabca52bb  # v3.8.2
+        with:
+          cosign-release: v2.4.3
 
       - name: Sign binaries with Cosign (keyless OIDC)
         env:
           COSIGN_EXPERIMENTAL: "1"
         run: |
+          set -euo pipefail
+          sign() {
+            local name="$1"
+            cosign sign-blob "$name" \
+              --yes \
+              --bundle "${name}.sigstore.json" \
+              --new-bundle-format \
+              --output-signature "${name}.sig" \
+              --output-certificate "${name}.pem"
+          }
           echo "Signing talus-tui..."
-          cosign sign-blob talus-tui --output-signature talus-tui.sig \
-            --yes 2>/dev/null || echo "⚠️  Cosign signing skipped (no OIDC token)"
-
+          sign talus-tui
           echo "Signing talus-web..."
-          cosign sign-blob talus-web --output-signature talus-web.sig \
-            --yes 2>/dev/null || echo "⚠️  Cosign signing skipped (no OIDC token)"
-
+          sign talus-web
           echo "Signing eBPF object..."
-          cosign sign-blob talus-ebpf.o --output-signature talus-ebpf.o.sig \
-            --yes 2>/dev/null || echo "⚠️  Cosign signing skipped (no OIDC token)"
-
+          sign talus-ebpf.o
           echo "Signing SBOM..."
-          cosign sign-blob talus-sbom-cyclonedx.json \
-            --output-signature talus-sbom-cyclonedx.json.sig \
-            --yes 2>/dev/null || echo "⚠️  Cosign signing skipped (no OIDC token)"
+          sign talus-sbom-cyclonedx.json
 
       - name: Upload signed artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -225,6 +229,8 @@ jobs:
           name: signed-artifacts
           path: |
             *.sig
+            *.sigstore.json
+            *.pem
 
   # ── SLSA Provenance Generation ─────────────────────────────────────────
   provenance:
@@ -353,7 +359,7 @@ jobs:
             echo "sha256sum -c checksums-sha256.txt"
             echo ""
             echo "# Verify Cosign signature (requires cosign)"
-            echo 'COSIGN_EXPERIMENTAL=1 cosign verify-blob talus-tui --signature talus-tui.sig'
+            echo 'cosign verify-blob talus-tui --bundle talus-tui.sigstore.json --certificate-identity-regexp "^https://github.com/Hartwell-Labs/talus-process-monitor/.github/workflows/" --certificate-oidc-issuer https://token.actions.githubusercontent.com'
             echo ""
             echo "# Verify SLSA provenance (requires slsa-verifier)"
             echo 'slsa-verifier verify-artifact talus-tui --provenance-path multiple.intoto.jsonl'
