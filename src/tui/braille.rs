@@ -71,6 +71,23 @@ impl BrailleChart {
         }
     }
 
+    /// Draw a dotted vertical marker at horizontal `fraction` (0 = left, 1 = right).
+    ///
+    /// Used to mark seconds with alerts on the shared timeline without hiding
+    /// the waveform: one dot every four pixels.
+    pub fn vline(&mut self, fraction: f64, owner: u8) {
+        let (pw, ph) = self.pixels();
+        if pw <= 0 || ph <= 0 {
+            return;
+        }
+        let x = ((fraction.clamp(0.0, 1.0) * (pw - 1) as f64).round()) as i32;
+        let mut y = ph - 1;
+        while y >= 0 {
+            self.set_dot(x, y, owner);
+            y -= 4;
+        }
+    }
+
     /// Draw a dotted horizontal guide at `fraction` (0 = bottom, 1 = top).
     pub fn hgrid(&mut self, fraction: f64) {
         let (pw, ph) = self.pixels();
@@ -140,6 +157,26 @@ impl BrailleChart {
         grid: PackedRgba,
         empty: PackedRgba,
     ) -> Vec<Line<'static>> {
+        // Gradient: older history on the left fades toward the fill colour and
+        // the newest samples on the right stay at full brightness.
+        let base = if empty.a() > 0 {
+            empty
+        } else {
+            PackedRgba::BLACK
+        };
+        let blend = |c: PackedRgba, t: f64| -> PackedRgba {
+            let lerp = |a: u8, b: u8| -> u8 {
+                (a as f64 + (b as f64 - a as f64) * t)
+                    .round()
+                    .clamp(0.0, 255.0) as u8
+            };
+            PackedRgba::rgba(
+                lerp(base.r(), c.r()),
+                lerp(base.g(), c.g()),
+                lerp(base.b(), c.b()),
+                255,
+            )
+        };
         let mut out = Vec::with_capacity(self.rows);
         for row in 0..self.rows {
             // Group adjacent cells with the same colour into one span.
@@ -169,7 +206,15 @@ impl BrailleChart {
                 } else if owner == GRID_OWNER {
                     Some(grid)
                 } else {
-                    colors.get(owner as usize).copied()
+                    let fraction = if self.cols > 1 {
+                        col as f64 / (self.cols - 1) as f64
+                    } else {
+                        1.0
+                    };
+                    colors
+                        .get(owner as usize)
+                        .copied()
+                        .map(|c| blend(c, 0.35 + 0.65 * fraction))
                 };
                 if color != run_color && !run.is_empty() {
                     flush(&mut spans, &mut run, &mut run_color);

@@ -148,26 +148,20 @@ impl From<Event> for Msg {
 // Snapshots arrive from the core feed (`crate::dashboard::spawn_feed`); the
 // dashboard never reads monitor internals directly.
 
-/// Base tick unit for the UI clock (50 ms).
+/// Default TUI refresh rate (frames per second).
 ///
 /// Every tick repaints the whole frame — header with `ColorWave`, the process
 /// table and the event log — so the tick rate is the TUI's dominant CPU cost.
-/// `ftui_runtime::tick_strategy::Uniform` is used for multi-screen apps; this
-/// dashboard is single-screen, so the same "tick every Nth frame" semantics are
-/// applied directly to the subscription period (TICK_BASE × divisor).
-const TICK_BASE: Duration = Duration::from_millis(50);
+/// The rate strip needs sub-second updates to look smooth; 10 FPS is the
+/// default, and `tui_fps` in the config (`--tui-fps`) trades smoothness for
+/// lower CPU (1–20 FPS).
+const DEFAULT_TUI_FPS: u32 = crate::config::DEFAULT_TUI_FPS;
 
-/// Uniform tick divisor — render every `N`th base tick.
-///
-/// | divisor | FPS | idle CPU (measured) |
-/// |---------|-----|---------------------|
-/// | 1       | 20  | ~36-55%             |
-/// | 10      | 2   | target ~5%          |
-/// | 20      | 1   | target ~3%          |
-///
-/// A monitoring dashboard does not need 20 FPS; 2 FPS keeps events feeling
-/// live while bounding repaint cost. Raise to 20 for the quietest possible run.
-const UNIFORM_TICK_DIVISOR: u32 = 20;
+/// Period between two dashboard frames for a given refresh rate.
+fn tick_period_for(fps: u32) -> Duration {
+    let fps = fps.clamp(1, crate::config::MAX_TUI_FPS);
+    Duration::from_secs_f64(1.0 / fps as f64)
+}
 
 /// Row in the heatmap: process name + per-extension counts.
 struct HeatmapRow {
@@ -200,6 +194,12 @@ struct App_ {
     heatmap: Vec<HeatmapRow>,
     heatmap_exts: Vec<String>,
     rates: VecDeque<RateSample>,
+    /// Instantaneous rates for the current partial second (exec, open, alert).
+    live_rates: (f64, f64, f64),
+    /// How long the RATES border keeps flashing red after a verdict (seconds).
+    alert_flash: f64,
+    /// Frame period derived from the configured TUI FPS.
+    tick_period: Duration,
     rate_chart: Vec<(f64, f64)>,
     open_chart: Vec<(f64, f64)>,
     alert_chart: Vec<(f64, f64)>,
@@ -310,6 +310,9 @@ impl App_ {
             open_chart: Vec::new(),
             alert_chart: Vec::new(),
             rates: VecDeque::new(),
+            live_rates: (0.0, 0.0, 0.0),
+            alert_flash: 0.0,
+            tick_period: tick_period_for(DEFAULT_TUI_FPS),
             focused: 0,
             paused: false,
             help: false,
@@ -431,6 +434,33 @@ impl App_ {
             }
             let _ = std::fs::write(path, b"seen\n");
         }
+    }
+
+    /// Rebuild the RATES charts from the 1-second history plus the live
+    /// partial-second point, so the waveform moves between history samples.
+    fn rebuild_rate_charts(&mut self) {
+        let live_x = self.rates.len() as f64;
+        self.rate_chart = self
+            .rates
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (i as f64, r.exec_count as f64))
+            .collect();
+        self.open_chart = self
+            .rates
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (i as f64, r.open_count as f64))
+            .collect();
+        self.alert_chart = self
+            .rates
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (i as f64, r.alert_count as f64))
+            .collect();
+        self.rate_chart.push((live_x, self.live_rates.0));
+        self.open_chart.push((live_x, self.live_rates.1));
+        self.alert_chart.push((live_x, self.live_rates.2));
     }
 
     fn apply_snapshot(&mut self, s: Snapshot) {
@@ -555,6 +585,7 @@ impl App_ {
             }
             if e.is_alert {
                 self.alert_count += 1;
+                self.alert_flash = 2.0;
                 self.alerts.push(line.as_str());
                 self.last_alert_lines.push_back(line);
                 if self.last_alert_lines.len() > 50 {
@@ -562,6 +593,11 @@ impl App_ {
                 }
             }
         }
+        // Rates travel in every snapshot (light and heavy): the waveform must
+        // keep moving between the 2-second heavy refreshes.
+        self.rates = s.rates;
+        self.live_rates = s.live_rates;
+        self.rebuild_rate_charts();
         if !s.refresh {
             self.total = s.total;
             self.lost = s.lost;
@@ -618,30 +654,7 @@ impl App_ {
         let mut ext_vec: Vec<(String, u64)> = s.exts.iter().map(|(k, v)| (k.clone(), *v)).collect();
         ext_vec.sort_by_key(|b| std::cmp::Reverse(b.1));
         self.exts = ext_vec;
-        self.rates = s.rates;
 
-        // Rebuild the charts from the monitor's full 120-second history.
-        // Appending only the newest sample (the old behaviour) left the
-        // charts empty for the first few seconds and one point behind, which
-        // made the RATES strip look broken on startup and during demos.
-        self.rate_chart = self
-            .rates
-            .iter()
-            .enumerate()
-            .map(|(i, r)| (i as f64, r.exec_count as f64))
-            .collect();
-        self.open_chart = self
-            .rates
-            .iter()
-            .enumerate()
-            .map(|(i, r)| (i as f64, r.open_count as f64))
-            .collect();
-        self.alert_chart = self
-            .rates
-            .iter()
-            .enumerate()
-            .map(|(i, r)| (i as f64, r.alert_count as f64))
-            .collect();
         self.total = s.total;
         self.lost = s.lost;
         self.uptime = s.uptime;
@@ -923,9 +936,11 @@ impl Model for App_ {
                 while self.rx.try_recv().is_ok() {}
             }
             Msg::Tick => {
-                // Advance the animation clock by one full tick period so the
-                // ColorWave speed is independent of the divisor.
-                self.time += (TICK_BASE * UNIFORM_TICK_DIVISOR).as_secs_f64();
+                let step = self.tick_period.as_secs_f64();
+                self.time += step;
+                if self.alert_flash > 0.0 {
+                    self.alert_flash = (self.alert_flash - step).max(0.0);
+                }
                 while let Ok(s) = self.rx.try_recv() {
                     self.apply_snapshot(s);
                 }
@@ -985,13 +1000,10 @@ impl Model for App_ {
     }
 
     fn subscriptions(&self) -> Vec<Box<dyn Subscription<Msg>>> {
-        // Uniform divisor applied to the base tick: divisor 10 → 2 FPS.
-        // Each tick repaints the entire frame, so this is the single biggest
-        // CPU lever in the TUI (20 FPS was ~36-55% CPU).
-        vec![Box::new(Every::new(
-            TICK_BASE * UNIFORM_TICK_DIVISOR,
-            || Msg::Tick,
-        ))]
+        // Every tick repaints the whole frame, so the configured FPS is the
+        // single biggest CPU lever. 10 FPS keeps the rate strip smooth; lower
+        // `tui_fps` for a quieter dashboard.
+        vec![Box::new(Every::new(self.tick_period, || Msg::Tick))]
     }
 }
 
@@ -1732,12 +1744,23 @@ impl App_ {
         let last_alert = self.alert_chart.last().map(|&(_, v)| v).unwrap_or(0.0) as u64;
         let title = format!(
             " RATES (last {}s) · braille · exec {}/s  open {}/s  alert {}/s ",
-            self.rate_chart.len(),
+            self.rates.len(),
             last_exec,
             last_open,
             last_alert
         );
-        let b = self.block(Panel::COUNT, &title);
+        // Flash the strip border red for a moment after a verdict so a new
+        // alert is noticeable even when the operator is reading the log.
+        let border = if self.alert_flash > 0.0 {
+            theme::red()
+        } else {
+            self.border(Panel::COUNT)
+        };
+        let b = Block::new()
+            .title(&title)
+            .borders(Borders::ALL)
+            .border_type(BorderType::Rounded)
+            .border_style(Style::new().fg(border));
         let inner = b.inner(area);
         b.render(area, f);
         if inner.width == 0 || inner.height == 0 {
@@ -1766,6 +1789,12 @@ impl App_ {
         chart.plot(&self.open_chart, x_max, y_max(&self.open_chart), 2);
         chart.plot(&self.rate_chart, x_max, y_max(&self.rate_chart), 1);
         chart.plot(&self.alert_chart, x_max, y_max(&self.alert_chart), 3);
+        // Red dotted vertical markers at seconds with alerts.
+        for &(x, y) in &self.alert_chart {
+            if y > 0.0 {
+                chart.vline(x / x_max, 3);
+            }
+        }
         let colors = [theme::bg(), theme::green(), theme::accent2(), theme::red()];
         let lines = chart.render_lines(&colors, theme::border(), theme::bg());
         Paragraph::new(ftui_text::Text::from_lines(lines)).render(inner, f);
@@ -2098,12 +2127,19 @@ fn ext_color(ext: &str) -> PackedRgba {
 
 // ── Public API ────────────────────────────────────────────────────────────
 
-pub fn run(monitor: Monitor, license: LicenseState, background: Background) -> anyhow::Result<()> {
+pub fn run(
+    monitor: Monitor,
+    license: LicenseState,
+    background: Background,
+    fps: u32,
+    transparency: bool,
+) -> anyhow::Result<()> {
     // Select the palette before the first frame is drawn; every draw call below
     // reads it through `crate::theme`.
-    theme::install(background);
+    theme::install_with_transparency(background, transparency);
     let (h, rx) = spawn_feed(monitor)?;
-    let app = App_::new(rx, &license);
+    let mut app = App_::new(rx, &license);
+    app.tick_period = tick_period_for(fps);
     // The default frame budget (16 ms, frame skipping allowed) makes the
     // runtime skip `present` whenever the dashboard takes longer than that to
     // render (easy in debug builds or with a large log). `dirty` then stays
@@ -2476,6 +2512,7 @@ mod tests {
             top_files,
             exts,
             rates,
+            live_rates: (12.0, 44.0, 0.0),
             total: 18_420,
             lost: 3,
             uptime: 3_725,
@@ -2537,6 +2574,7 @@ mod tests {
             top_files: Vec::new(),
             exts: std::collections::HashMap::new(),
             rates: VecDeque::new(),
+            live_rates: (0.0, 0.0, 0.0),
             total: 999,
             lost: 0,
             uptime: 1,
@@ -2554,9 +2592,10 @@ mod tests {
     fn rate_charts_are_seeded_from_the_full_history() {
         let mut app = app();
         populate(&mut app);
-        assert_eq!(app.rate_chart.len(), 40);
-        assert_eq!(app.open_chart.len(), 40);
-        assert_eq!(app.alert_chart.len(), 40);
+        // 40 one-second samples plus the live partial-second point.
+        assert_eq!(app.rate_chart.len(), 41);
+        assert_eq!(app.open_chart.len(), 41);
+        assert_eq!(app.alert_chart.len(), 41);
         let screen = render(&app, 120, 40);
         assert!(screen.contains("RATES (last 40s)"), "{screen}");
         assert!(!screen.contains("collecting rate samples"), "{screen}");

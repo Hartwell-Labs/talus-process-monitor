@@ -1393,6 +1393,22 @@ impl Monitor {
         &self.rate_history
     }
 
+    /// Instantaneous rates for the current partial second, in events per second.
+    ///
+    /// The 1-second history updates only at the second boundary; this fills the
+    /// gap between samples so the dashboard waveform moves smoothly instead of
+    /// jumping once per second. `elapsed` is floored at 100 ms to keep a single
+    /// early event from producing a huge spike.
+    #[allow(dead_code)]
+    pub fn live_rates(&self) -> (f64, f64, f64) {
+        let elapsed = self.tick_start.elapsed().as_secs_f64().max(0.1);
+        (
+            self.tick_execs as f64 / elapsed,
+            self.tick_opens as f64 / elapsed,
+            self.tick_alerts as f64 / elapsed,
+        )
+    }
+
     pub fn uptime(&self) -> Duration {
         self.started.elapsed()
     }

@@ -29,8 +29,8 @@ pub const HEAVY_REFRESH: Duration = Duration::from_millis(2000);
 pub const TUI_PROC_LIMIT: usize = 128;
 /// Cap on events carried in one snapshot (most recent are kept).
 pub const SNAPSHOT_EVENT_CAP: usize = TUI_SNAPSHOT_EVENT_CAP;
-/// Poll cadence of the dashboard feed (5 FPS is enough for situational awareness).
-pub const POLL_INTERVAL: Duration = Duration::from_millis(200);
+/// Poll cadence of the dashboard feed (10 FPS keeps the rate strip smooth).
+pub const POLL_INTERVAL: Duration = Duration::from_millis(100);
 
 /// One row in the event/alert stream rendered by the dashboard.
 #[derive(Clone)]
@@ -57,6 +57,8 @@ pub struct DashboardSnapshot {
     pub top_files: Vec<FileRank>,
     pub exts: HashMap<String, u64>,
     pub rates: VecDeque<RateSample>,
+    /// Instantaneous rates for the current partial second (exec, open, alert).
+    pub live_rates: (f64, f64, f64),
     pub total: u64,
     pub lost: u64,
     pub uptime: u64,
@@ -75,7 +77,8 @@ impl DashboardSnapshot {
             tree: Vec::new(),
             top_files: Vec::new(),
             exts: HashMap::new(),
-            rates: VecDeque::new(),
+            rates: monitor.rate_history().clone(),
+            live_rates: monitor.live_rates(),
             total: monitor.total_events,
             lost: monitor.total_lost,
             uptime: monitor.uptime().as_secs(),
@@ -107,6 +110,7 @@ impl DashboardSnapshot {
             top_files: monitor.top_files(20),
             exts: monitor.extension_counts().clone(),
             rates: monitor.rate_history().clone(),
+            live_rates: monitor.live_rates(),
             total: monitor.total_events,
             lost: monitor.total_lost,
             uptime: monitor.uptime().as_secs(),
@@ -169,9 +173,8 @@ pub fn next_snapshot(
         events.drain(..skip);
     }
     let refresh = last_heavy.is_none_or(|t| t.elapsed() >= HEAVY_REFRESH);
-    if !refresh && events.is_empty() {
-        return None;
-    }
+    // A light snapshot is sent on every poll even without new events: it
+    // carries the live rate sample so the RATES strip keeps moving at rest.
     if refresh {
         *last_heavy = Some(Instant::now());
         Some(DashboardSnapshot::heavy(events, monitor))

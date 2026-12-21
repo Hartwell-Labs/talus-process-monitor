@@ -45,6 +45,11 @@ const MAX_THRESHOLD: u64 = 1_000_000;
 /// Largest TOP FILES value that fits any terminal.
 const MAX_TOP_FILES: usize = 64;
 
+/// Default TUI refresh rate (frames per second).
+pub const DEFAULT_TUI_FPS: u32 = 10;
+/// Highest TUI refresh rate accepted by the configurator.
+pub const MAX_TUI_FPS: u32 = 20;
+
 /// How monitor output is produced.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutputMode {
@@ -97,6 +102,10 @@ impl FromStr for OutputMode {
 pub struct Config {
     /// TUI background palette.
     pub background: Background,
+    /// Leave the background unpainted so the terminal's own transparency shows.
+    pub transparency: bool,
+    /// TUI refresh rate in frames per second.
+    pub tui_fps: Option<u32>,
     /// Alert at N opens per second (0 disables).
     pub alert_threshold: Option<u64>,
     /// Output mode when no output flag is passed.
@@ -144,6 +153,8 @@ pub struct Entry {
 /// Names accepted by [`Config::set`], in configurator order.
 pub const KEYS: &[&str] = &[
     "background",
+    "transparency",
+    "tui_fps",
     "alert_threshold",
     "output",
     "filter_ext",
@@ -230,6 +241,14 @@ impl Config {
                     .map_err(|e: String| anyhow!(e))
                     .context("background")?;
             }
+            "transparency" => self.transparency = parse_bool(key, value)?,
+            "tui_fps" => {
+                let n = parse_u64(key, value)?;
+                if n == 0 || n > MAX_TUI_FPS as u64 {
+                    bail!("tui_fps: expected 1..={MAX_TUI_FPS}, got {n}");
+                }
+                self.tui_fps = Some(n as u32);
+            }
             "alert_threshold" => {
                 let n = parse_u64(key, value)?;
                 if n > MAX_THRESHOLD {
@@ -296,6 +315,8 @@ impl Config {
     pub fn unset(&mut self, key: &str) -> Result<()> {
         match key.trim() {
             "background" => self.background = Background::default(),
+            "transparency" => self.transparency = false,
+            "tui_fps" => self.tui_fps = None,
             "alert_threshold" => self.alert_threshold = None,
             "output" => self.output = None,
             "filter_ext" => self.filter_ext = None,
@@ -381,6 +402,16 @@ impl Config {
                 "ui",
             ),
             (
+                "transparency",
+                "Use the terminal's default background so transparency shows through",
+                "ui",
+            ),
+            (
+                "tui_fps",
+                "TUI refresh rate in frames per second (1-20, default 10)",
+                "ui",
+            ),
+            (
                 "alert_threshold",
                 "Alert at N opens/second, 0 disables alerts",
                 "monitor",
@@ -427,6 +458,8 @@ impl Config {
     pub fn entry_value(&self, key: &str) -> Option<String> {
         match key {
             "background" => Some(self.background.to_string()),
+            "transparency" => Some(self.transparency.to_string()),
+            "tui_fps" => self.tui_fps.map(|v| v.to_string()),
             "alert_threshold" => self.alert_threshold.map(|v| v.to_string()),
             "output" => self.output.map(|v| v.to_string()),
             "filter_ext" => self.filter_ext.clone(),

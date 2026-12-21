@@ -98,6 +98,7 @@ pub struct Cli {
 }
 
 #[derive(Subcommand)]
+#[allow(clippy::large_enum_variant)]
 enum Commands {
     /// License management
     License {
@@ -236,6 +237,18 @@ pub struct MonitorArgs {
     /// TUI background: black, gray, white or navy
     #[arg(long, value_name = "NAME", value_parser = theme::parse_background)]
     theme: Option<theme::Background>,
+
+    /// Leave the background unpainted so the terminal's transparency shows through
+    #[arg(long)]
+    transparent: bool,
+
+    /// TUI refresh rate in frames per second (1-20)
+    #[arg(
+        long,
+        value_name = "FPS",
+        value_parser = clap::value_parser!(u32).range(1..=20)
+    )]
+    tui_fps: Option<u32>,
 
     /// Run a 5-second end-to-end self-diagnostic and exit
     #[arg(long, conflicts_with_all = ["json", "plain", "tui"])]
@@ -429,6 +442,8 @@ impl Default for MonitorArgs {
             plain: false,
             tui: false,
             theme: None,
+            transparent: false,
+            tui_fps: None,
             diagnose: false,
             benchmark: None,
             filter_ext: None,
@@ -541,6 +556,14 @@ fn apply_saved_config(args: &mut MonitorArgs) -> Result<()> {
     }
     if !has("--theme") {
         args.theme = Some(config.background);
+    }
+    if config.transparency && !has("--transparent") {
+        args.transparent = true;
+    }
+    if let Some(fps) = config.tui_fps {
+        if !has("--tui-fps") {
+            args.tui_fps = Some(fps);
+        }
     }
 
     Ok(())
@@ -865,7 +888,13 @@ pub fn run_monitor(args: MonitorArgs, hooks: Hooks) -> Result<()> {
         #[cfg(feature = "tui")]
         {
             eprintln!("[talus] TUI mode — q quit, p pause, ? help, Tab switch panel");
-            crate::tui::run(monitor, license_state, args.theme.unwrap_or_default())?;
+            crate::tui::run(
+                monitor,
+                license_state,
+                args.theme.unwrap_or_default(),
+                args.tui_fps.unwrap_or(crate::config::DEFAULT_TUI_FPS),
+                args.transparent,
+            )?;
         }
         #[cfg(not(feature = "tui"))]
         {

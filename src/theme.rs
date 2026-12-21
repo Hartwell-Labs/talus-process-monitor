@@ -13,6 +13,8 @@
 use std::fmt;
 use std::str::FromStr;
 #[cfg(feature = "tui")]
+use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(feature = "tui")]
 use std::sync::OnceLock;
 
 #[cfg(feature = "tui")]
@@ -221,12 +223,32 @@ impl Theme {
 #[cfg(feature = "tui")]
 static CURRENT: OnceLock<Theme> = OnceLock::new();
 
+/// When set, the dashboard leaves cells on the terminal's default background
+/// (SGR 49) instead of painting an RGB fill, so the terminal emulator's own
+/// transparency or background image shows through. Text and accents keep the
+/// chosen palette.
+#[cfg(feature = "tui")]
+static TRANSPARENT: AtomicBool = AtomicBool::new(false);
+
 /// Select the palette for this process. Later calls are ignored: the theme is
 /// fixed for the lifetime of the dashboard, which avoids repainting with a
 /// half-applied palette.
 #[cfg(feature = "tui")]
 pub fn install(background: Background) {
+    install_with_transparency(background, false);
+}
+
+/// Like [`install`], plus the optional transparent background mode.
+#[cfg(feature = "tui")]
+pub fn install_with_transparency(background: Background, transparent: bool) {
+    TRANSPARENT.store(transparent, Ordering::Relaxed);
     let _ = CURRENT.set(Theme::for_background(background));
+}
+
+/// Whether the dashboard is in transparent-background mode.
+#[cfg(feature = "tui")]
+pub fn is_transparent() -> bool {
+    TRANSPARENT.load(Ordering::Relaxed)
 }
 
 /// The active theme (navy until [`install`] runs).
@@ -239,6 +261,18 @@ pub fn current() -> &'static Theme {
 #[cfg(feature = "tui")]
 pub fn background() -> Background {
     current().name
+}
+
+#[cfg(feature = "tui")]
+/// Active background fill. Returns `TRANSPARENT` in transparent mode so the
+/// terminal's default background (and its configured transparency) shows.
+#[cfg(feature = "tui")]
+pub fn bg() -> PackedRgba {
+    if is_transparent() {
+        PackedRgba::TRANSPARENT
+    } else {
+        current().bg
+    }
 }
 
 #[cfg(feature = "tui")]
@@ -255,7 +289,6 @@ macro_rules! accessor {
 
 #[cfg(feature = "tui")]
 accessor! {
-    bg => bg,
     fg => fg,
     bright => bright,
     dim => dim,

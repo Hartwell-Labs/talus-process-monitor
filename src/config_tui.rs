@@ -29,7 +29,7 @@ use ftui_widgets::borders::{BorderType, Borders};
 use ftui_widgets::paragraph::Paragraph;
 use ftui_widgets::Widget;
 
-use crate::config::{Config, Entry, OutputMode, KEYS};
+use crate::config::{Config, Entry, OutputMode, KEYS, MAX_TUI_FPS};
 use crate::theme::{Background, Theme};
 
 /// Run the configurator until the operator quits.
@@ -209,7 +209,10 @@ impl ConfigApp {
     }
 
     fn from_config(config: Config, notice: Notice, path: Option<PathBuf>) -> Self {
-        let palette = Theme::for_background(config.background);
+        let mut palette = Theme::for_background(config.background);
+        if config.transparency {
+            palette.bg = ftui_render::cell::PackedRgba::TRANSPARENT;
+        }
         let saved = config.clone();
         Self {
             config,
@@ -245,6 +248,9 @@ impl ConfigApp {
 
     fn apply_palette(&mut self) {
         self.palette = Theme::for_background(self.config.background);
+        if self.config.transparency {
+            self.palette.bg = ftui_render::cell::PackedRgba::TRANSPARENT;
+        }
     }
 
     fn move_selection(&mut self, delta: isize) {
@@ -256,7 +262,7 @@ impl ConfigApp {
     fn activate(&mut self) {
         let key = self.selected_key();
         match key {
-            "background" | "output" => self.cycle(1),
+            "background" | "output" | "transparency" => self.cycle(1),
             "show_ignored" | "memlp" | "auto_kill" => self.toggle(key),
             _ => {
                 let initial = self
@@ -274,6 +280,7 @@ impl ConfigApp {
     fn toggle(&mut self, key: &'static str) {
         let current = match key {
             "show_ignored" => self.config.show_ignored.unwrap_or(false),
+            "transparency" => self.config.transparency,
             "memlp" => self.config.memlp.unwrap_or(false),
             _ => self.config.auto_kill.unwrap_or(false),
         };
@@ -298,6 +305,17 @@ impl ConfigApp {
                 if self.config.set("background", next.as_str()).is_ok() {
                     self.apply_palette();
                     self.notice = Notice::good(format!("background = {next}"));
+                }
+            }
+            "transparency" => {
+                let next = !self.config.transparency;
+                if self
+                    .config
+                    .set("transparency", if next { "true" } else { "false" })
+                    .is_ok()
+                {
+                    self.apply_palette();
+                    self.notice = Notice::good(format!("transparency = {next}"));
                 }
             }
             "output" => {
@@ -643,10 +661,15 @@ impl ConfigApp {
 
         let mut lines: Vec<Line> = Vec::new();
         let span = |text: String, color| Span::styled(text, Style::new().fg(color));
+        let transparency = if self.config.transparency {
+            " · transparent"
+        } else {
+            ""
+        };
         lines.push(Line::from_spans(vec![
             span("  talus ".to_string(), self.palette.accent),
             span(
-                format!("— {} background", self.config.background),
+                format!("— {} background{transparency}", self.config.background),
                 self.palette.dim,
             ),
         ]));
@@ -880,6 +903,8 @@ impl Model for ConfigApp {
 fn allowed_values(key: &str) -> Option<String> {
     let text = match key {
         "background" => "black, gray, white, navy",
+        "transparency" => "true, false (terminal transparency shows through)",
+        "tui_fps" => return Some(format!("1 – {MAX_TUI_FPS} frames/second (default 10)")),
         "output" => "tui, json, plain",
         "show_ignored" | "memlp" | "auto_kill" => "true, false",
         "alert_threshold" => "0 – 1000000 (0 never alerts)",
