@@ -1,3 +1,18 @@
+> [!WARNING]
+> **Updating from 0.8.5:** do **not** use `talus-monitor update --install` — the
+> 0.8.5 updater's cosign verification is broken (it calls `cosign verify-blob
+> --signature` without a certificate/bundle). Replace the binary once manually:
+>
+> ```bash
+> BIN="$(command -v talus-monitor || echo /usr/local/bin/talus-monitor)"
+> curl -fL -o /tmp/talus-monitor https://github.com/Hartwell-Labs/talus-process-monitor/releases/download/v0.9.0/talus-tui
+> chmod +x /tmp/talus-monitor
+> sudo install -m755 /tmp/talus-monitor "$BIN"
+> ```
+>
+> After this one-time replace, `talus-monitor update --install` works normally:
+> 0.9.0 verifies the Sigstore bundle and offers to install `cosign` if it is missing.
+
 > **Moved.** This repository now lives at
 > [`Hartwell-Labs/talus-process-monitor`](https://github.com/Hartwell-Labs/talus-process-monitor).
 > GitHub redirects the old address, so old links still work — but a
@@ -122,20 +137,6 @@ sudo ./talus-monitor monitor --auto-kill
 From source instead: `git clone https://github.com/Hartwell-Labs/talus-process-monitor && cd talus-process-monitor && ./build.sh`.
 
 Pre-built binaries, checksums and provenance: [Releases](https://github.com/Hartwell-Labs/talus-process-monitor/releases) and the [download page](https://download.hartwell-labs.pl/).
-
-> **⚠ Updating from 0.8.5:** do **not** use `talus-monitor update --install` — the
-> 0.8.5 updater's cosign verification is broken (it calls `cosign verify-blob
-> --signature` without a certificate/bundle). Replace the binary once manually:
->
-> ```bash
-> BIN="$(command -v talus-monitor || echo /usr/local/bin/talus-monitor)"
-> curl -fL -o /tmp/talus-monitor https://github.com/Hartwell-Labs/talus-process-monitor/releases/download/v0.9.0/talus-tui
-> chmod +x /tmp/talus-monitor
-> sudo install -m755 /tmp/talus-monitor "$BIN"
-> ```
->
-> After this one-time replace, `talus-monitor update --install` works normally:
-> 0.9.0 verifies the Sigstore bundle and offers to install `cosign` if it is missing.
 
 > **Docker one-liner:**
 > ```bash
