@@ -22,8 +22,8 @@
 ## Szybki start (30 sekund)
 
 ```bash
-# 1. Aktualna binarka (v0.9.2, wbudowany obiekt eBPF)
-curl -fLO https://download.hartwell-labs.pl/mit/0.9.2/talus-monitor
+# 1. Aktualna binarka (v0.9.0, wbudowany obiekt eBPF)
+curl -fLO https://download.hartwell-labs.pl/mit/0.9.0/talus-monitor
 chmod +x talus-monitor
 
 # tryb monitorowania (bez auto-kill)

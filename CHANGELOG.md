@@ -2,31 +2,7 @@
 
 All notable changes to talus-process-monitor will be documented in this file.
 
-## [0.9.2] - 2026-12-21
-
-### Fixed
-- `installer/Cargo.lock` was stale (pinned the path crate at 0.8.6 and pulled
-  an older dependency set), so the release workflow's `cargo build --release
-  --locked --manifest-path installer/Cargo.toml` step failed and the v0.9.0 /
-  v0.9.1 releases went out without `talus-tui` or checksums. The lockfile is
-  regenerated so the release job can build `talus-installer` again.
-
-## [0.9.1] - 2026-12-21
-
-### Fixed
-- `talus update` no longer trusts GitHub's `/releases/latest` marker. The
-  repository also publishes another product's releases
-  (`plesk-extension-v0.9.0`), and when such a release was the newest one the
-  updater compared Talus's version with that tag and failed with
-  `could not compare versions`. It now lists releases and selects the highest
-  published non-prerelease Talus tag (`vX.Y.Z`), ignoring drafts and other
-  product tags.
-- Refreshed vulnerable transitive crates in `Cargo.lock`: `curve25519-dalek`
-  5.0.0 → 5.1.0, `serde_json` 1.0.154 → 1.0.157, `url` 2.5.8 → 2.5.9
-  (fixes RUSTSEC-2026-0620, -0649, -0659, -0592 and related advisories that
-  failed the Supply Chain Security audit).
-
-## [0.9.0] - 2026-12-20
+## [0.9.0] - 2026-12-21
 
 ### Added
 - Braille rate strip: the three separate RATES line charts are replaced by one
@@ -61,6 +37,24 @@ All notable changes to talus-process-monitor will be documented in this file.
   while `Theme` and the colour accessors compile only with the `tui` feature.
 - Refactoring: removed the per-chart label overlay helper and the chart
   imports from the TUI; the rate strip is one render path instead of three.
+
+### Fixed
+- `talus update` no longer trusts GitHub's `/releases/latest` marker. The
+  repository also publishes another product's releases
+  (`plesk-extension-v0.9.0`), and when such a release was the newest one the
+  updater compared Talus's version with that tag and failed with
+  `could not compare versions`. It now lists releases and selects the highest
+  published non-prerelease Talus tag (`vX.Y.Z`), ignoring drafts and other
+  product tags.
+- Refreshed vulnerable transitive crates in `Cargo.lock`: `curve25519-dalek`
+  5.0.0 → 5.1.0, `serde_json` 1.0.154 → 1.0.157, `url` 2.5.8 → 2.5.9
+  (fixes RUSTSEC-2026-0620, -0649, -0659, -0592 and related advisories that
+  failed the Supply Chain Security audit).
+- `installer/Cargo.lock` was stale (pinned the path crate at an older version
+  and pulled an old dependency set), so the release workflow's `cargo build
+  --release --locked --manifest-path installer/Cargo.toml` step failed and the
+  release went out without `talus-tui`, `talus-installer` or checksums. The
+  lockfile is regenerated to match the 0.9.0 tree.
 
 ## [0.8.6] - 2026-11-16
 
