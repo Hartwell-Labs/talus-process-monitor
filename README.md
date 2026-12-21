@@ -108,8 +108,8 @@ sudo talus-monitor run monitor --auto-kill
 ## Quick Start (30 seconds)
 
 ```bash
-# 1. Get the current binary (v0.9.1, embedded eBPF object)
-curl -fLO https://download.hartwell-labs.pl/mit/0.9.1/talus-monitor
+# 1. Get the current binary (v0.9.2, embedded eBPF object)
+curl -fLO https://download.hartwell-labs.pl/mit/0.9.2/talus-monitor
 chmod +x talus-monitor
 
 # 2. Run it — monitor-only mode

@@ -2,6 +2,15 @@
 
 All notable changes to talus-process-monitor will be documented in this file.
 
+## [0.9.2] - 2026-12-21
+
+### Fixed
+- `installer/Cargo.lock` was stale (pinned the path crate at 0.8.6 and pulled
+  an older dependency set), so the release workflow's `cargo build --release
+  --locked --manifest-path installer/Cargo.toml` step failed and the v0.9.0 /
+  v0.9.1 releases went out without `talus-tui` or checksums. The lockfile is
+  regenerated so the release job can build `talus-installer` again.
+
 ## [0.9.1] - 2026-12-21
 
 ### Fixed
