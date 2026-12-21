@@ -428,6 +428,15 @@ async function landing_page(env, ctx) {
 </div>
 
 <div class="container downloads">
+  <div style="border:1px solid #f59e0b;background:rgba(245,158,11,.10);border-radius:10px;padding:16px 18px;margin-bottom:22px;font-size:14px;line-height:1.6;">
+    <strong style="color:#fbbf24;">⚠ Warning — updating from 0.8.5?</strong>
+    <p style="margin:8px 0;">Do <strong>not</strong> run <code class="inline">talus-monitor update --install</code>. The 0.8.5 updater is broken: it calls <code class="inline">cosign verify-blob --signature</code> without a certificate/bundle, so it fails even though the release is signed. Replace the binary once manually:</p>
+    <pre class="block" style="margin-top:10px;">BIN="$(command -v talus-monitor || echo /usr/local/bin/talus-monitor)"
+curl -fL -o /tmp/talus-monitor https://github.com/Hartwell-Labs/talus-process-monitor/releases/download/v0.9.0/talus-tui
+chmod +x /tmp/talus-monitor
+sudo install -m755 /tmp/talus-monitor "$BIN"</pre>
+    <p style="margin:10px 0 0;">After this one-time replace, <code class="inline">talus-monitor update --install</code> works normally: 0.9.0 verifies the Sigstore bundle (<code class="inline">*.sigstore.json</code>) and offers to install <code class="inline">cosign</code> into <code class="inline">~/.local/bin</code> if it is missing. The <code class="inline">talus</code> command is the separate Enterprise binary — update it from the <code class="inline">Hartwell-Labs/talus-enterprise</code> v0.9.0 release.</p>
+  </div>
   <div class="prod-grid">
     <div class="prod" id="mit">
       <div class="row">

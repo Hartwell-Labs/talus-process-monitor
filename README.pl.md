@@ -45,6 +45,20 @@ docker run --privileged --pid=host -v /sys/kernel/btf:/sys/kernel/btf:ro \
 
 Gotowe binarki, sumy kontrolne i proweniencja: [Releases](https://github.com/Hartwell-Labs/talus-process-monitor/releases) oraz [strona pobierania](https://download.hartwell-labs.pl/).
 
+> **⚠ Aktualizacja z 0.8.5:** **nie** używaj `talus-monitor update --install` — stary
+> updater 0.8.5 ma zepsutą weryfikację cosign (woła `cosign verify-blob --signature`
+> bez certyfikatu/bundle). Podmień binarkę raz ręcznie:
+>
+> ```bash
+> BIN="$(command -v talus-monitor || echo /usr/local/bin/talus-monitor)"
+> curl -fL -o /tmp/talus-monitor https://github.com/Hartwell-Labs/talus-process-monitor/releases/download/v0.9.0/talus-tui
+> chmod +x /tmp/talus-monitor
+> sudo install -m755 /tmp/talus-monitor "$BIN"
+> ```
+>
+> Po tej jednorazowej podmianie `talus-monitor update --install` działa normalnie:
+> 0.9.0 weryfikuje bundle Sigstore i proponuje instalację `cosign`, gdy go brakuje.
+
 ---
 
 ## Zobacz, jak łapie ransomware

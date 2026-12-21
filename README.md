@@ -123,6 +123,20 @@ From source instead: `git clone https://github.com/Hartwell-Labs/talus-process-m
 
 Pre-built binaries, checksums and provenance: [Releases](https://github.com/Hartwell-Labs/talus-process-monitor/releases) and the [download page](https://download.hartwell-labs.pl/).
 
+> **⚠ Updating from 0.8.5:** do **not** use `talus-monitor update --install` — the
+> 0.8.5 updater's cosign verification is broken (it calls `cosign verify-blob
+> --signature` without a certificate/bundle). Replace the binary once manually:
+>
+> ```bash
+> BIN="$(command -v talus-monitor || echo /usr/local/bin/talus-monitor)"
+> curl -fL -o /tmp/talus-monitor https://github.com/Hartwell-Labs/talus-process-monitor/releases/download/v0.9.0/talus-tui
+> chmod +x /tmp/talus-monitor
+> sudo install -m755 /tmp/talus-monitor "$BIN"
+> ```
+>
+> After this one-time replace, `talus-monitor update --install` works normally:
+> 0.9.0 verifies the Sigstore bundle and offers to install `cosign` if it is missing.
+
 > **Docker one-liner:**
 > ```bash
 > # --privileged is required: eBPF tracepoints need kernel access (CAP_BPF/CAP_SYS_ADMIN)
@@ -439,8 +453,10 @@ talus-monitor update --install  # download, verify SHA-256, replace the binary (
 ```
 
 The monitor never contacts the network on its own; `update` runs only when you type it.
-The checksum comes from the same release as the binary, so it detects corruption, not a
-compromised release: verify the cosign signature from the release notes if that matters to you.
+It verifies the SHA-256 checksum and the `*.sigstore.json` Sigstore bundle from the
+release (and offers to install `cosign` into `~/.local/bin` if it is missing).
+**On 0.8.5 the updater is broken** — use the one-time manual replace command above
+for the 0.8.5 → 0.9.0 jump.
 
 ### Response: automated termination
 
