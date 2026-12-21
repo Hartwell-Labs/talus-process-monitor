@@ -14,6 +14,10 @@
 //! detects corruption and truncated downloads. Releases are also signed with
 //! cosign; `update --install` requires both the checksum and the signature,
 //! and refuses to install when `cosign` is unavailable or verification fails.
+//!
+//! The repository also publishes releases for other products (for example
+//! `plesk-extension-v0.9.0`), so the updater lists releases and picks the
+//! highest Talus tag (`vX.Y.Z`) instead of trusting GitHub's `latest` marker.
 
 use std::fs;
 use std::io::{self, Write};
@@ -36,7 +40,29 @@ struct Release {
     tag_name: String,
     html_url: String,
     #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    prerelease: bool,
+    #[serde(default)]
     assets: Vec<Asset>,
+}
+
+/// Version of a Talus release tag (`v1.2.3`). Other product tags such as
+/// `plesk-extension-v0.9.0` or two-part tags (`v1.0`) return `None`.
+fn talus_release_version(tag: &str) -> Option<(u64, u64, u64)> {
+    parse_version(tag.strip_prefix('v')?)
+}
+
+/// Pick the newest published, non-prerelease Talus release from a GitHub
+/// release list. Non-Talus tags are ignored, so another product's release
+/// can never shadow the Talus update channel.
+fn select_latest(releases: Vec<Release>) -> Option<Release> {
+    releases
+        .into_iter()
+        .filter(|r| !r.draft && !r.prerelease)
+        .filter_map(|r| talus_release_version(&r.tag_name).map(|v| (v, r)))
+        .max_by_key(|(v, _)| *v)
+        .map(|(_, r)| r)
 }
 
 #[derive(Debug, Deserialize)]
@@ -54,11 +80,12 @@ pub fn run(repo: &str, install: bool, assume_yes: bool, asset: &str) -> Result<(
 
     let client = http_client()?;
     let release = fetch_latest(&client, repo)?;
-    let latest = release.tag_name.trim_start_matches('v');
-
-    let (Some(cur_v), Some(new_v)) = (parse_version(current), parse_version(latest)) else {
+    let Some(cur_v) = parse_version(current) else {
+        bail!("could not parse current version '{current}'");
+    };
+    let Some(new_v) = talus_release_version(&release.tag_name) else {
         bail!(
-            "could not compare versions ('{current}' vs '{}')",
+            "selected release has an unexpected tag '{}'",
             release.tag_name
         );
     };
@@ -127,16 +154,18 @@ fn http_client() -> Result<reqwest::blocking::Client> {
 }
 
 fn fetch_latest(client: &reqwest::blocking::Client, repo: &str) -> Result<Release> {
-    let url = format!("https://api.github.com/repos/{repo}/releases/latest");
-    client
+    let url = format!("https://api.github.com/repos/{repo}/releases?per_page=100");
+    let releases = client
         .get(&url)
         .header("Accept", "application/vnd.github+json")
         .send()
         .with_context(|| format!("could not reach {url}"))?
         .error_for_status()
         .context("GitHub returned an error (is the repository public and does it have a release?)")?
-        .json::<Release>()
-        .context("unexpected response from GitHub")
+        .json::<Vec<Release>>()
+        .context("unexpected response from GitHub")?;
+    select_latest(releases)
+        .context("no published Talus release (vX.Y.Z) found in the repository's releases")
 }
 
 /// Only accept assets served from this repository's own release downloads.
@@ -394,6 +423,8 @@ mod tests {
         let mk = |url: &str| Release {
             tag_name: "v1.0.0".into(),
             html_url: String::new(),
+            draft: false,
+            prerelease: false,
             assets: vec![Asset {
                 name: "talus-tui".into(),
                 browser_download_url: url.into(),
@@ -406,5 +437,32 @@ mod tests {
         )
         .is_ok());
         assert!(find_asset(&mk("https://evil.example/talus-tui"), repo, "talus-tui").is_err());
+    }
+
+    #[test]
+    fn latest_release_ignores_other_products_and_prereleases() {
+        let rel = |tag: &str, draft: bool, prerelease: bool| Release {
+            tag_name: tag.into(),
+            html_url: String::new(),
+            draft,
+            prerelease,
+            assets: Vec::new(),
+        };
+        // Mirrors the real repository: another product's release was published
+        // after the last Talus one and became GitHub's `/releases/latest`.
+        let releases = vec![
+            rel("plesk-extension-v0.9.0", false, false),
+            rel("v0.9.1", false, true),
+            rel("v0.9.2", true, false),
+            rel("v0.8.6", false, false),
+            rel("v0.8.5", false, false),
+            rel("v1.0", false, false),
+        ];
+        let latest = select_latest(releases).expect("a Talus release must be selected");
+        assert_eq!(latest.tag_name, "v0.8.6");
+        assert_eq!(talus_release_version("v0.9.0"), Some((0, 9, 0)));
+        assert_eq!(talus_release_version("plesk-extension-v0.9.0"), None);
+        assert_eq!(talus_release_version("v1.0"), None);
+        assert!(select_latest(Vec::new()).is_none());
     }
 }

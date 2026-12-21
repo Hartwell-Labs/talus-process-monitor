@@ -2,6 +2,21 @@
 
 All notable changes to talus-process-monitor will be documented in this file.
 
+## [0.9.1] - 2026-12-21
+
+### Fixed
+- `talus update` no longer trusts GitHub's `/releases/latest` marker. The
+  repository also publishes another product's releases
+  (`plesk-extension-v0.9.0`), and when such a release was the newest one the
+  updater compared Talus's version with that tag and failed with
+  `could not compare versions`. It now lists releases and selects the highest
+  published non-prerelease Talus tag (`vX.Y.Z`), ignoring drafts and other
+  product tags.
+- Refreshed vulnerable transitive crates in `Cargo.lock`: `curve25519-dalek`
+  5.0.0 → 5.1.0, `serde_json` 1.0.154 → 1.0.157, `url` 2.5.8 → 2.5.9
+  (fixes RUSTSEC-2026-0620, -0649, -0659, -0592 and related advisories that
+  failed the Supply Chain Security audit).
+
 ## [0.9.0] - 2026-12-20
 
 ### Added
