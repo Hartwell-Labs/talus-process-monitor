@@ -1665,7 +1665,13 @@ fn risk_signals(stats: &ProcStats) -> [Option<(u8, &'static str)>; 7] {
 
     let destructive_ratio = stats.destructive_events as f64
         / (stats.window_opens + stats.destructive_events).max(1) as f64;
-    signals[1] = if stats.destructive_events >= 5 && destructive_ratio >= 0.2 {
+    signals[1] = if stats.destructive_events >= 25 && destructive_ratio >= 0.3 {
+        // Write-and-delete at scale: enough originals removed during a write
+        // burst to stand on its own without a known ransomware extension or
+        // MeMLP. A plain delete has no writes (window_opens == 0) and returns
+        // early above; a bulk write without deletes stays at score 0.
+        Some((40, "mass delete during write burst"))
+    } else if stats.destructive_events >= 5 && destructive_ratio >= 0.2 {
         Some((25, "destructive unlink/chmod burst"))
     } else if stats.destructive_events >= 2 {
         Some((10, "destructive filesystem activity"))
@@ -2484,6 +2490,49 @@ mod tests {
         assert!(
             !outputs.iter().any(|o| matches!(o, Output::Alert(_))),
             "generic spread below the evidence bar must not alert"
+        );
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore)] // calls read_ppid_from_proc → /proc
+    fn unknown_extension_write_delete_burst_alerts_without_memlp() {
+        let mut monitor = Monitor::dummy();
+        monitor.threshold = 50;
+        let mut outputs = Vec::new();
+        // Ransomware with an unknown extension, confined to one directory:
+        // every original is written then deleted. No marker extension, no
+        // spread, no MeMLP — the write+delete burst alone must alert.
+        for i in 0..50 {
+            let path = format!("/tmp/unknown_{i}.q7x");
+            monitor.handle_event(&open(61, 0, &path), &mut outputs);
+            monitor.handle_event(
+                &make_event(
+                    EVENT_UNLINK,
+                    61,
+                    0,
+                    "probe",
+                    &format!("/tmp/unknown_{i}.dat"),
+                ),
+                &mut outputs,
+            );
+        }
+        let alerts: Vec<_> = outputs
+            .iter()
+            .filter_map(|o| match o {
+                Output::Alert(a) => Some(a),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(alerts.len(), 1, "one verdict for the write+delete burst");
+        assert_eq!(alerts[0].opens, 50);
+        assert!(alerts[0].score >= BURST_MIN_SCORE);
+        assert!(
+            alerts[0]
+                .reasons
+                .iter()
+                .any(|r| r.contains("mass delete during write burst")),
+            "reason must explain the behavioral verdict: {:?}",
+            alerts[0].reasons
         );
     }
 

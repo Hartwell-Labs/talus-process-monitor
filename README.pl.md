@@ -5,13 +5,13 @@
 >
 > ```bash
 > BIN="$(command -v talus-monitor || echo /usr/local/bin/talus-monitor)"
-> curl -fL -o /tmp/talus-monitor https://github.com/Hartwell-Labs/talus-process-monitor/releases/download/v0.9.0/talus-tui
+> curl -fL -o /tmp/talus-monitor https://github.com/Hartwell-Labs/talus-process-monitor/releases/download/v0.9.1/talus-tui
 > chmod +x /tmp/talus-monitor
 > sudo install -m755 /tmp/talus-monitor "$BIN"
 > ```
 >
 > Po tej jednorazowej podmianie `talus-monitor update --install` działa normalnie:
-> 0.9.0 weryfikuje bundle Sigstore i proponuje instalację `cosign`, gdy go brakuje.
+> 0.9.1 weryfikuje bundle Sigstore i proponuje instalację `cosign`, gdy go brakuje.
 
 # 🛡️ Talus — lekki EDR dla Linuksa (eBPF + Rust)
 
@@ -37,8 +37,8 @@
 ## Szybki start (30 sekund)
 
 ```bash
-# 1. Aktualna binarka (v0.9.0, wbudowany obiekt eBPF)
-curl -fLO https://download.hartwell-labs.pl/mit/0.9.0/talus-monitor
+# 1. Aktualna binarka (v0.9.1, wbudowany obiekt eBPF)
+curl -fLO https://download.hartwell-labs.pl/mit/0.9.1/talus-monitor
 chmod +x talus-monitor
 
 # tryb monitorowania (bez auto-kill)
@@ -89,7 +89,7 @@ Oczekiwany wynik: w ciągu **~1 sekundy** Talus odpala alert i wysyła `SIGKILL`
 | **Potok zdarzeń** | Perf buffer jądra → zero-copy → silnik detekcji → TUI / JSON / WebSocket / Prometheus |
 | **Ranking plików** | Najczęściej otwierane pliki z entropią Shannona (wykrywa losowe/szyfrowane nazwy) |
 | **Pojedyncza binarka** | Pełne LTO, `panic = "abort"`, bez symboli — 6,7 MB TUI, ~20 MB Enterprise |
-| **SIEM** | Kafka (lz4), ClickHouse (MergeTree), MemGraph (grafy procesów, Cypher) |
+| **SIEM** | Kafka (lz4), ClickHouse (MergeTree), MemGraph (grafy procesów, Cypher), Syslog (RFC 5424 / CEF po UDP/TCP: `--syslog`, `--syslog-format`) |
 | **Silnik neuronowy MeMLP** | Opcjonalny `--memlp`: 4 moduły (ransomware, lateral, persistence, exfil), wbudowany wytrenowany checkpoint, trening online, checkpointy JSON |
 | **Konfigurator** | `talus-config` / `talus config`: trwałe ustawienia monitora i motywu TUI |
 
@@ -145,7 +145,7 @@ Dwie edycje — **Community** (darmowa, MIT) i **Enterprise** (jednorazowa płat
 | Alerty ransomware | ✅ | ✅ |
 | Auto-kill (tryb EDR) | ❌ | ✅ |
 | Dashboard webowy + REST API | ❌ | ✅ |
-| Kafka / ClickHouse / MemGraph | ❌ | ✅ |
+| Kafka / ClickHouse / MemGraph / Syslog | ❌ | ✅ |
 | Sandbox agenta (seccomp/caps/Landlock) + podpisany audit log | ❌ | ✅ |
 
 Przy pierwszym uruchomieniu włącza się **30-dniowy trial Enterprise** — bez karty i rejestracji.

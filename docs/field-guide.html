@@ -169,8 +169,9 @@ sudo process-monitor monitor --web 0.0.0.0:8080 --auto-kill
 sudo process-monitor monitor --auto-kill \
   --kafka-brokers localhost:9092 --kafka-topic talus-detections \
   --clickhouse http://localhost:8123 \
-  --memgraph http://localhost:7474</code></pre>
-  <div class="tip">Kafka/ClickHouse/Memgraph flags are independent — wire only what your stack already has. Nothing leaves the host by default.</div>
+  --memgraph http://localhost:7474 \
+  --syslog udp://siem.internal:514 --syslog-format rfc5424</code></pre>
+  <div class="tip">Kafka/ClickHouse/Memgraph/Syslog flags are independent — wire only what your stack already has. Syslog supports RFC 5424 (default) and CEF over UDP or TCP (<code>udp://</code>, <code>tcp://</code>). Nothing leaves the host by default.</div>
 
   <h2>7. Runbook: an alert fired — now what</h2>
   <ul>

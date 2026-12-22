@@ -5,13 +5,13 @@
 >
 > ```bash
 > BIN="$(command -v talus-monitor || echo /usr/local/bin/talus-monitor)"
-> curl -fL -o /tmp/talus-monitor https://github.com/Hartwell-Labs/talus-process-monitor/releases/download/v0.9.0/talus-tui
+> curl -fL -o /tmp/talus-monitor https://github.com/Hartwell-Labs/talus-process-monitor/releases/download/v0.9.1/talus-tui
 > chmod +x /tmp/talus-monitor
 > sudo install -m755 /tmp/talus-monitor "$BIN"
 > ```
 >
 > After this one-time replace, `talus-monitor update --install` works normally:
-> 0.9.0 verifies the Sigstore bundle and offers to install `cosign` if it is missing.
+> 0.9.1 verifies the Sigstore bundle and offers to install `cosign` if it is missing.
 
 > **Moved.** This repository now lives at
 > [`Hartwell-Labs/talus-process-monitor`](https://github.com/Hartwell-Labs/talus-process-monitor).
@@ -123,8 +123,8 @@ sudo talus-monitor run monitor --auto-kill
 ## Quick Start (30 seconds)
 
 ```bash
-# 1. Get the current binary (v0.9.0, embedded eBPF object)
-curl -fLO https://download.hartwell-labs.pl/mit/0.9.0/talus-monitor
+# 1. Get the current binary (v0.9.1, embedded eBPF object)
+curl -fLO https://download.hartwell-labs.pl/mit/0.9.1/talus-monitor
 chmod +x talus-monitor
 
 # 2. Run it — monitor-only mode
@@ -265,6 +265,7 @@ Enterprise, built from a private crate:
 | Kafka | events → topic, `lz4`, partitioned by PID | `--kafka-brokers`, `--kafka-topic` |
 | ClickHouse | batch inserts into MergeTree | `--clickhouse <URL>` |
 | MemGraph | process trees + file access as a Cypher graph | `--memgraph <URL>` |
+| Syslog | RFC 5424 or CEF over UDP/TCP, alerts at critical severity | `--syslog <ADDR>`, `--syslog-format rfc5424\|cef` |
 
 The pipeline, the `EventSink` trait and the whole free output path are here;
 writing a new destination is a single trait implementation and needs no
@@ -295,6 +296,26 @@ CREATE TABLE process_monitor.events (
 PARTITION BY toYYYYMMDD(ts)
 ORDER BY (ts, kind, pid)
 ```
+
+### Syslog / SIEM (Enterprise)
+
+Alerts and events are forwarded to any syslog collector or SIEM over UDP or TCP:
+
+```bash
+sudo talus monitor --syslog udp://siem.internal:514 --syslog-format rfc5424
+sudo talus monitor --syslog tcp://siem.internal:601 --syslog-format cef
+```
+
+- `rfc5424` (default): structured syslog, facility `local0`, alerts at severity 2
+  (critical) and events at severity 6 (informational). Structured data carries
+  `kind`, `pid`, `uid`, `comm`, `ts` and, when present, `file`, `ext` and `argv`;
+  the message body is the event JSON.
+- `cef`: `CEF:0|Hartwell Labs|Talus|<version>|TALUS-ALERT|Talus Alert|10|` for
+  alerts (severity 3 for events), with `rt`, `suser`, `sproc`, `dpid`, `fname`,
+  `cs1Label=Extension`, `cs2Label=Argv` and `msg`.
+
+Delivery runs on a background thread, so an unreachable collector never blocks
+monitoring. A TCP stream reconnects on the next event after a failure.
 
 ### MemGraph (Enterprise)
 
@@ -459,6 +480,25 @@ release (and offers to install `cosign` into `~/.local/bin` if it is missing).
 **On 0.8.5 the updater is broken** — use the one-time manual replace command above
 for the 0.8.5 → 0.9.0 jump.
 
+#### Incremental file updates (`talus.update`)
+
+The repository keeps a `talus.update` manifest (JSON, version 1) at its root.
+CI regenerates it after every push to `master`, so it names the files that are
+present and the commit they came from. To pull **only the files whose content
+changed**, run:
+
+```bash
+talus-monitor update --files                    # default: ~/.local/share/talus
+talus-monitor update --files --dest /opt/talus  # custom directory
+talus-monitor update --files --yes              # no confirmation prompt
+```
+
+The updater downloads `talus.update`, hashes each local copy and fetches only
+missing files or files with a different SHA-256. Paths are validated (no `..`,
+no absolute paths), sizes and hashes are checked before writing, writes are
+atomic, and the applied manifest is stored as `<dest>/.update`. An interrupted
+run retries the remaining files next time.
+
 ### Response: automated termination
 
 With `--auto-kill`, Talus sends `SIGKILL` to the offending process immediately on verdict:
@@ -570,6 +610,9 @@ sudo talus-monitor monitor --memlp --memlp-checkpoint /var/lib/talus/memlp.json
 
 # Self-diagnostic
 sudo talus-monitor monitor --diagnose
+
+# Canary self-test: harmless burst in a temp dir, must produce an alert
+sudo talus-monitor selftest --canary
 ```
 
 ### CLI Reference
@@ -773,7 +816,7 @@ Talus follows a **20-level enterprise maturity model** — from open-source prot
 | L1 | Supply Chain Security (cargo-deny, SBOM, gitleaks) | ✅ |
 | L2 | Build Provenance (SLSA, cosign, attestation) | ✅ |
 | L3 | Security Hardening (seccomp, caps, Landlock, audit) | ✅ |
-| L4 | Quality Gates (209 tests, clippy clean) | ✅ |
+| L4 | Quality Gates (213 tests, clippy clean) | ✅ |
 | L5 | Agent Sandbox (seccomp-BPF, capability drop, Landlock) | ✅ |
 | L6 | Signed Audit Log (hash chain, SOC2 compliance) | ✅ |
 | L7 | Web Security (TLS, API auth, restricted CORS) | ✅ |
@@ -903,7 +946,7 @@ of software, not a different tier of this one.
 | Web dashboard & REST API | serve detection over HTTP with auth |
 | WebSocket live stream | push events to a browser |
 | Prometheus `/metrics` | scrape counters without parsing logs |
-| Kafka / ClickHouse / MemGraph | ship events into your existing stack |
+| Kafka / ClickHouse / MemGraph / Syslog | ship events into your existing stack |
 | C FFI library | embed Talus in another product |
 | Priority support | answered by the person who wrote it |
 

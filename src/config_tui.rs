@@ -915,6 +915,8 @@ fn allowed_values(key: &str) -> Option<String> {
         "web" => "HOST:PORT, e.g. 127.0.0.1:8080",
         "kafka_brokers" => "host:port[,host:port]",
         "kafka_topic" | "clickhouse" | "memgraph" => "an address or URL",
+        "syslog" => "udp://host:514 or tcp://host:514",
+        "syslog_format" => "rfc5424 or cef",
         _ => return None,
     };
     Some(text.to_string())

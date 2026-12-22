@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to publish (must match Cargo.toml, e.g. 0.8.6)"
+        description: "Version to publish (must match Cargo.toml, e.g. 0.9.1)"
         required: true
         type: string
 

@@ -29,11 +29,12 @@
   "name": "Talus",
   "applicationCategory": "SecurityApplication",
   "operatingSystem": "Linux 5.8+",
-  "softwareVersion": "0.8.6",
+  "softwareVersion": "0.9.1",
   "codeRepository": "https://github.com/Hartwell-Labs/talus-process-monitor",
   "releaseNotes": "https://hartwell-labs.pl/talus-process-monitor/changelog.html",
   "softwareRequirements": "eBPF with BTF/CO-RE",
   "release": [
+    { "@type": "SoftwareSourceCode", "name": "0.9.1", "datePublished": "2026-12-22", "description": "Braille rate strip, MeMLP exfil head, 93 ransomware families, optional TUI feature, signed update verification" },
     { "@type": "SoftwareSourceCode", "name": "0.8.6", "datePublished": "2026-11-16", "description": "Evidence-gated burst verdicts, read-only opens excluded from the window, stable license integrity" },
     { "@type": "SoftwareSourceCode", "name": "0.8.5", "datePublished": "2026-11-16", "description": "Offline-trained MeMLP checkpoint, Externum ransomware knowledge base, persistent configurator, wider syscall coverage" },
     { "@type": "SoftwareSourceCode", "name": "0.8.4", "datePublished": "2026-11-11", "description": "Burst detection ignores /proc, /sys and /dev" },
@@ -75,6 +76,32 @@
   <div class="navline"><a href="index.html">&larr; Talus home</a> &middot; <a href="comparison.html">Comparison</a> &middot; <a href="field-guide.html">Field Guide</a></div>
   <h1>Talus <span>changelog</span></h1>
   <p class="sub">Every release, honestly documented. The full technical detail lives in the <a style="color:var(--blue);text-decoration:none" href="https://github.com/Hartwell-Labs/talus-process-monitor/blob/master/CHANGELOG.md">CHANGELOG.md</a> in the repository.</p>
+
+  <h2>0.9.1 — behavioral detection without MeMLP, manifest updater and canary <span class="badge">current</span></h2>
+  <div class="date">2026-12-22</div>
+  <div class="entry">
+    <h3>Unknown extensions caught by behavior, not names <span class="badge">detection</span></h3>
+    <ul>
+      <li><b>Write+delete burst detection:</b> a process that deletes at least 25 originals (delete ratio &ge; 30%) during a write burst now scores 40 points on its own (<span class="mono">mass delete during write burst</span>), so unknown extensions in a single directory alert at the normal threshold without MeMLP, marker extensions or directory spread</li>
+      <li><b>Incremental <span class="mono">.update</span> manifest:</b> the repo root carries <span class="mono">talus.update</span> (refreshed by CI on every push) and <span class="mono">talus-monitor update --files</span> downloads only files whose local SHA-256 differs, with path validation, hash/size checks and atomic writes</li>
+      <li><b>Canary self-test:</b> <span class="mono">sudo talus selftest --canary</span> starts the real eBPF monitor, writes 400 harmless marker files in a temporary directory and reports PASS only when the detector raises an alert for them</li>
+      <li><b>Syslog/CEF exporter (Enterprise):</b> forward alerts to any SIEM or syslog collector with <span class="mono">--syslog udp://host:514</span> or <span class="mono">tcp://host:514</span> and <span class="mono">--syslog-format rfc5424|cef</span>; RFC 5424 alerts use critical severity, CEF emits <span class="mono">TALUS-ALERT</span>, and TCP reconnects after a failure</li>
+    </ul>
+  </div>
+
+  <h2>0.9.0 — exfil detection, braille rates and signed updates</h2>
+  <div class="date">2026-12-21</div>
+  <div class="entry">
+    <h3>One waveform, a fourth ML head and a smaller core <span class="badge">detection</span></h3>
+    <ul>
+      <li><b>Braille rate strip:</b> the three RATES charts become one built-in braille waveform — exec/s, open/s and alert/s on a shared timeline, with no new dependency</li>
+      <li><b>MeMLP <span class="mono">exfil</span> head:</b> a fourth specialist module (10 &rarr; 12 &rarr; 2) scores network egress paired with bulk or high-entropy file activity; alerts show <span class="mono">E:normal/suspect</span>, and the model grows to 1,189 parameters</li>
+      <li><b>93 ransomware families:</b> knowledge base grows from 76 families to 93 (114 marker extensions, 19 ransom-note names), adding STOP/DjVu, Dharma/CrySiS, Zeppelin, Snatch, MegaCortex, Cerber and more</li>
+      <li><b>Optional TUI:</b> the <span class="mono">tui</span> feature is on by default; <code>cargo build --no-default-features</code> builds the headless detection core with no ftui, crossterm or palette code</li>
+      <li><b>Signed updates:</b> release signing writes a Sigstore bundle; <span class="mono">talus update --install</span> verifies it with cosign and picks the highest Talus release tag, ignoring other product tags</li>
+      <li><b>Dashboard split:</b> the monitor poll thread and snapshot types moved to <span class="mono">dashboard.rs</span>; the dashboard only receives immutable snapshots over a channel</li>
+    </ul>
+  </div>
 
   <h2>0.8.6 — fewer false positives, stable license integrity</h2>
   <div class="date">2026-11-16</div>

@@ -2096,7 +2096,7 @@ dependencies = [
 
 [[package]]
 name = "talus-installer"
-version = "0.8.5"
+version = "0.9.1"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -2115,7 +2115,7 @@ dependencies = [
 
 [[package]]
 name = "talus-process-monitor"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "anyhow",
  "aya",

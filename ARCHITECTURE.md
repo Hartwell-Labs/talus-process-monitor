@@ -273,10 +273,11 @@ runtime. One JSON checkpoint holds three specialist heads:
 | `ransomware` | 10 → 24 → 16 → 3 | benign / suspicious / ransomware |
 | `lateral` | 10 → 12 → 2 | normal / suspect |
 | `persistence` | 10 → 12 → 2 | normal / suspect |
+| `exfil` | 10 → 12 → 2 | normal / suspect (network egress × bulk or high-entropy file activity) |
 
 Pipeline: every data-file eBPF event feeds a per-PID `PidFeatures` accumulator
 (10 normalised behavioural features, 1-second half-life decay; `/proc`, `/sys`
-and `/dev` are excluded). Every alert is scored by all three heads and attached
+and `/dev` are excluded). Every alert is scored by all four heads and attached
 to the `Alert`. Training is separate and bounded: one online step per ten
 alerts globally, plus up to four active-PID background samples per second,
 against transparent heuristic teachers — gradient-clipped and update-bounded so
@@ -284,7 +285,8 @@ no single sample can explode the weights (non-finite weights are sanitised to
 0.0 instead of poisoning the checkpoint with JSON `null`).
 
 The ransomware head shipped in the binary starts from an offline checkpoint
-(`data/memlp/ransomware-v1.json`, 18 KB, 1,031 parameters) trained on 48,040
+(`data/memlp/ransomware-v1.json`, 18 KB, 1,189 parameters across all four heads)
+trained on 48,040
 windows from seven ransomware families plus goodware, derived from
 CSU-Ransomware-Data, plus teacher-labelled
 synthetic samples and anchor copies. It is embedded with `include_str!`, so the

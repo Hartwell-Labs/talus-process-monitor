@@ -136,6 +136,10 @@ pub struct Config {
     pub clickhouse: Option<String>,
     /// MemGraph endpoint (Enterprise).
     pub memgraph: Option<String>,
+    /// Syslog target (Enterprise), e.g. udp://host:514 or tcp://host:514.
+    pub syslog: Option<String>,
+    /// Syslog payload format (Enterprise): rfc5424 or cef.
+    pub syslog_format: Option<String>,
 }
 
 /// One configurable option, as listed by the configurator.
@@ -170,6 +174,8 @@ pub const KEYS: &[&str] = &[
     "kafka_topic",
     "clickhouse",
     "memgraph",
+    "syslog",
+    "syslog_format",
 ];
 
 impl Config {
@@ -302,6 +308,14 @@ impl Config {
             "kafka_topic" => self.kafka_topic = Some(non_empty(key, value)?),
             "clickhouse" => self.clickhouse = Some(non_empty(key, value)?),
             "memgraph" => self.memgraph = Some(non_empty(key, value)?),
+            "syslog" => self.syslog = Some(non_empty(key, value)?),
+            "syslog_format" => {
+                let v = non_empty(key, value)?.to_ascii_lowercase();
+                if v != "rfc5424" && v != "cef" {
+                    bail!("syslog_format: expected `rfc5424` or `cef`, got `{v}`");
+                }
+                self.syslog_format = Some(v);
+            }
             other => bail!("unknown key `{other}` (known keys: {})", KEYS.join(", ")),
         }
         Ok(())
@@ -332,6 +346,8 @@ impl Config {
             "kafka_topic" => self.kafka_topic = None,
             "clickhouse" => self.clickhouse = None,
             "memgraph" => self.memgraph = None,
+            "syslog" => self.syslog = None,
+            "syslog_format" => self.syslog_format = None,
             other => bail!("unknown key `{other}` (known keys: {})", KEYS.join(", ")),
         }
         Ok(())
@@ -442,6 +458,12 @@ impl Config {
             ("kafka_topic", "Kafka topic", "enterprise"),
             ("clickhouse", "ClickHouse endpoint", "enterprise"),
             ("memgraph", "MemGraph endpoint", "enterprise"),
+            ("syslog", "Syslog target, e.g. udp://host:514", "enterprise"),
+            (
+                "syslog_format",
+                "Syslog format: rfc5424 or cef",
+                "enterprise",
+            ),
         ];
         descriptions
             .iter()
@@ -479,6 +501,8 @@ impl Config {
             "kafka_topic" => self.kafka_topic.clone(),
             "clickhouse" => self.clickhouse.clone(),
             "memgraph" => self.memgraph.clone(),
+            "syslog" => self.syslog.clone(),
+            "syslog_format" => self.syslog_format.clone(),
             _ => None,
         }
     }
@@ -670,7 +694,7 @@ mod tests {
         assert!(entries.iter().all(|e| !e.description.is_empty()));
         assert_eq!(
             entries.iter().filter(|e| e.scope == "enterprise").count(),
-            6
+            8
         );
     }
 }

@@ -112,6 +112,17 @@ enum Commands {
     /// Check GitHub for a newer release; install it only with --install.
     /// Never runs automatically.
     Update(UpdateArgs),
+    /// Run a self-test against the real detector (requires root)
+    Selftest(SelftestArgs),
+}
+
+#[derive(Parser)]
+/// `talus selftest` — prove detection works on this machine.
+pub struct SelftestArgs {
+    /// Simulate a harmless ransomware burst in a temporary directory and
+    /// verify that the detector raises an alert for it.
+    #[arg(long)]
+    canary: bool,
 }
 
 #[derive(Parser)]
@@ -170,6 +181,14 @@ pub struct UpdateArgs {
     /// Release asset to install
     #[arg(long, default_value = crate::update::DEFAULT_ASSET, value_name = "NAME")]
     asset: String,
+
+    /// Pull only files that changed according to the repository's talus.update manifest
+    #[arg(long)]
+    files: bool,
+
+    /// Destination directory for --files (default: ~/.local/share/talus)
+    #[arg(long, value_name = "DIR")]
+    dest: Option<PathBuf>,
 }
 
 #[derive(Subcommand)]
@@ -289,6 +308,14 @@ pub struct MonitorArgs {
     /// MemGraph URL (e.g. http://localhost:7474) — enables process graph (requires Enterprise license)
     #[arg(long, value_name = "URL")]
     memgraph: Option<String>,
+
+    /// Syslog target for SIEM forwarding: udp://host:514 or tcp://host:514 (requires Enterprise license)
+    #[arg(long, value_name = "ADDR")]
+    syslog: Option<String>,
+
+    /// Syslog payload format: rfc5424 (default) or cef (requires --syslog)
+    #[arg(long, value_name = "FMT")]
+    syslog_format: Option<String>,
 
     /// Suppress burst alerts for this process name (repeatable), e.g. --ignore-comm rsync.
     /// Events are still counted and shown in the event log; only the alert is skipped.
@@ -422,8 +449,14 @@ pub fn main_with(hooks: Hooks) -> Result<()> {
         }
         // ── Opt-in updater — no root required, never automatic ─────────
         Some(Commands::Update(args)) => {
-            crate::update::run(&args.repo, args.install, args.yes, &args.asset)
+            if args.files {
+                crate::update::run_files(&args.repo, args.dest.as_deref(), args.yes)
+            } else {
+                crate::update::run(&args.repo, args.install, args.yes, &args.asset)
+            }
         }
+        // ── Canary self-test — real detector, harmless files ────────────
+        Some(Commands::Selftest(args)) => run_selftest(args),
         None => {
             let mut args = MonitorArgs::default();
             apply_saved_config(&mut args)?;
@@ -454,6 +487,8 @@ impl Default for MonitorArgs {
             kafka_topic: None,
             clickhouse: None,
             memgraph: None,
+            syslog: None,
+            syslog_format: None,
             memlp: false,
             memlp_checkpoint: None,
             ignore_comm: Vec::new(),
@@ -552,6 +587,16 @@ fn apply_saved_config(args: &mut MonitorArgs) -> Result<()> {
     if let Some(url) = config.memgraph {
         if !has("--memgraph") {
             args.memgraph = Some(url);
+        }
+    }
+    if let Some(target) = config.syslog {
+        if !has("--syslog") {
+            args.syslog = Some(target);
+        }
+    }
+    if let Some(format) = config.syslog_format {
+        if !has("--syslog-format") {
+            args.syslog_format = Some(format);
         }
     }
     if !has("--theme") {
@@ -701,12 +746,14 @@ pub fn run_monitor(args: MonitorArgs, hooks: Hooks) -> Result<()> {
         ("--kafka-brokers", args.kafka_brokers.is_some()),
         ("--clickhouse", args.clickhouse.is_some()),
         ("--memgraph", args.memgraph.is_some()),
+        ("--syslog", args.syslog.is_some()),
+        ("--syslog-format", args.syslog_format.is_some()),
     ];
     // Only refuse in a build that has nothing to offer. The same CLI serves the
     // Enterprise binary, which supplies a responder and a sink list; refusing
     // unconditionally would have the commercial build rejecting its own flags,
     // which is what an earlier version of this file did.
-    let has_enterprise = hooks.sinks.is_some();
+    let has_enterprise = hooks.responder.is_some() || hooks.sinks.is_some() || hooks.web.is_some();
     if let Some((flag, _)) = enterprise_only
         .iter()
         .filter(|_| !has_enterprise)
@@ -878,9 +925,11 @@ pub fn run_monitor(args: MonitorArgs, hooks: Hooks) -> Result<()> {
             }
             None => {
                 bail!(
-                    "--web is an Enterprise feature and is not in this build.\n\
-                     This binary is MIT licensed and contains no dashboard code.\n\
-                     See LICENSE, or contact contact@hartwell-labs.pl for Enterprise."
+                    "--web requires an active Talus Enterprise license.\n\
+                     The dashboard, REST API and WebSocket stream are per-machine \n\
+                     Enterprise features. Run `talus license activate <KEY>` (or \n\
+                     `talus-monitor-enterprise license activate <KEY>`) first.\n\
+                     See https://hartwell-labs.pl/talus or contact contact@hartwell-labs.pl."
                 );
             }
         }
@@ -1052,6 +1101,114 @@ fn passwd_dir(uid: u32) -> Option<PathBuf> {
 
 /// End-to-end self-diagnostic: verifies the environment, loads + attaches the
 /// eBPF programs, then listens for events for 5 seconds and reports counts.
+/// `talus selftest --canary` — end-to-end detection proof on this host.
+///
+/// Starts the real eBPF monitor, writes a harmless burst of empty files with a
+/// known ransomware marker extension into a temporary directory, and checks
+/// that the monitor raises an alert for this process. The files are removed
+/// afterwards. Nothing outside the temporary directory is touched.
+pub fn run_selftest(args: SelftestArgs) -> Result<()> {
+    if !args.canary {
+        println!("Nothing to run. Use: sudo talus selftest --canary");
+        return Ok(());
+    }
+
+    // SAFETY: geteuid() is a simple syscall that always succeeds.
+    if unsafe { libc::geteuid() } != 0 {
+        bail!("run with: sudo talus selftest --canary");
+    }
+
+    println!("=== Talus canary self-test ===");
+    println!();
+
+    let bpf_path = resolve_bpf_path(None)?;
+    let threshold = 200u64;
+    println!("Loading eBPF monitor (threshold {threshold} opens/s)...");
+    let mut monitor = Monitor::start(&bpf_path, threshold, false).with_context(|| {
+        format!(
+            "failed to initialize the eBPF monitor using '{}'",
+            bpf_path.display()
+        )
+    })?;
+
+    let dir = std::env::temp_dir().join(format!("talus-canary-{}", std::process::id()));
+    if dir.exists() {
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    std::fs::create_dir_all(&dir)
+        .with_context(|| format!("cannot create canary directory {}", dir.display()))?;
+
+    let self_pid = std::process::id();
+    let file_count = 400usize;
+    println!(
+        "Writing {file_count} harmless canary files into {}...",
+        dir.display()
+    );
+
+    // A real ransomware marker extension gives the verdict independent
+    // evidence on top of the raw open rate. Files are empty and stay inside
+    // the temporary directory.
+    let mut write_error = None;
+    for i in 0..file_count {
+        let path = dir.join(format!("canary_{i:04}.akira"));
+        if let Err(e) = std::fs::write(&path, b"talus canary\n") {
+            write_error = Some(e);
+            break;
+        }
+    }
+    if let Some(e) = write_error {
+        let _ = std::fs::remove_dir_all(&dir);
+        return Err(e).context("failed to write canary files");
+    }
+
+    println!("Waiting up to 15 seconds for the verdict...");
+    let deadline = std::time::Instant::now() + Duration::from_secs(15);
+    let mut detected = false;
+    let mut events = 0u64;
+    while std::time::Instant::now() < deadline {
+        for output in monitor.poll() {
+            match output {
+                Output::Event(_) => events += 1,
+                Output::Alert(alert) if alert.pid == self_pid => {
+                    detected = true;
+                    println!();
+                    println!(
+                        "Alert: pid={} comm={} opens_in_1s={} score={} reasons=[{}]",
+                        alert.pid,
+                        alert.comm,
+                        alert.opens,
+                        alert.score,
+                        alert.reasons.join(", ")
+                    );
+                }
+                Output::Alert(_) | Output::Action(_) => {}
+            }
+        }
+        if detected {
+            break;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+
+    println!();
+    println!("=== RESULT ===");
+    println!("canary files: {file_count}");
+    println!("events seen:  {events}");
+    if detected {
+        println!("PASS: the detector raised an alert for the canary burst.");
+        Ok(())
+    } else {
+        println!("FAIL: no alert for the canary burst within 15 seconds.");
+        println!(
+            "Check that eBPF tracepoints load on this kernel (sudo talus monitor --diagnose)."
+        );
+        bail!("canary self-test failed")
+    }
+}
+
+/// Run the 5-second pipeline diagnostic (`--diagnose`).
 pub fn run_diagnose(monitor: &mut Monitor) -> Result<()> {
     println!("=== Talus Process Monitor diagnostic ===");
     println!();
