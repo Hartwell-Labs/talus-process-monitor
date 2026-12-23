@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "commit": "f4a848d4821b37b465c0f39e6d8eb6ef38d5f9a0",
+  "commit": "6c313dd381f21367c2f38230f7463e8e3cdaf092",
   "files": [
-    {"path": "CHANGELOG.md", "sha256": "98e388c232cf352cfeac3c4bfcde2f26fcd264716405da8b8b32804991cfbe47", "size": 38449},
+    {"path": "CHANGELOG.md", "sha256": "32984e025a81b30226b121ac0ccbb6aba57fa22431bf8bba2bde8b9e71589bfa", "size": 39996},
     {"path": "LICENSE", "sha256": "1fa939499e39c492289655a51febecc7a3aeac67d3cbeee4b0f6a4aeb8f711bb", "size": 2444},
     {"path": "NOTICE", "sha256": "9d274c9dbc068fe45f1dee1fad2c3f706fdbd4ce162767c4f45362ba9d14f1aa", "size": 2926},
-    {"path": "README.md", "sha256": "edafdbb396bc9ebbbdf00fcf39359c030c6470bdb702aabaa3a09d70b3f7de0d", "size": 53139},
+    {"path": "README.md", "sha256": "d1b82a38b9ce07e6a9a96924e2d6292fa5d38cd6e05ed51af5972c42d1ff2894", "size": 53139},
     {"path": "README.pl.md", "sha256": "9c88e0c63d7851d7182cbc87a5d5fb93227bc8a3ada442038b88cbba9119985a", "size": 6888},
     {"path": "audit.toml", "sha256": "90f5e04ca02b2b71e677b8abea5d662e7e1dc820fff3faed6b7e545d5d251021", "size": 1093},
     {"path": "data/memlp/base-v1.json", "sha256": "a2fd22a457a24744562262e2d46eaa0e6f03ffd403c0928d118c6cdc6ede7471", "size": 11822},
@@ -35,7 +35,7 @@
     {"path": "docs/assets/talus-demo.gif", "sha256": "f9411348a19d0611c265f085ed37b8bf5ba9ae913173e5940d61d935f7c0bd2e", "size": 1444606},
     {"path": "docs/changelog.html", "sha256": "53ce3b8f6411c13847e0d9a932383a23a394e0606ddf521e8e60ea0751019c21", "size": 16161},
     {"path": "docs/comparison.html", "sha256": "7f1273087ec5b2dd636e95b70101c562dbb0420735bb7ba9ea17fee3003d1df5", "size": 14232},
-    {"path": "docs/customer-activation-guide.md", "sha256": "d68ea40a129140927c9e21e76faa1101ea4cf5b50d2a95112dd9d111f198f5d3", "size": 3455},
+    {"path": "docs/customer-activation-guide.md", "sha256": "1b7061ade25f24a2b7f72f64abf053ff4907db1122c8c6185f74c5bc9a1ef08e", "size": 5264},
     {"path": "docs/enterprise-upgrade-report.html", "sha256": "0322ad31a2b92670b861922540b29f1b823397b54c92a5b795645d320081b5e3", "size": 38210},
     {"path": "docs/field-guide.html", "sha256": "0a426f5a88926e02d6e36706e6cac6e38bf5ba3dc23ed5ee2fec462bc0086c3b", "size": 17850},
     {"path": "docs/index.html", "sha256": "9711d3d1b43293b1cac9045b69a40c0d675e5ea3e18d94ac6c251f66843a06ff", "size": 68740},
