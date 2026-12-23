@@ -96,6 +96,21 @@ curl -fI -H "X-Talus-License: $TALUS_LICENSE" \
 // POST /api/v1/deactivate
 { "license_id": "TALUS-XXXX-XXXX-XXXX", "token": "..." }
 // → 200 { "success": true, "message": "license deactivated — seat released" }
+
+// POST /api/v1/download-grant
+{ "license_key": "...", "machine_id": "T-...", "nonce": "...", "target": "x86_64-unknown-linux-gnu", "version": null,
+  "capabilities": ["r2-headers"] }
+// → 200 { "success": true, "url": "...", "expires_in": 300, "sha256": "...", "size": 12345678, "version": "v0.9.2", "artifact_sig": null, "tier": "enterprise",
+//         "headers": { "X-Talus-License": "<key>" } }
+// `version` is optional. A tag that does not exist falls back to the latest
+// release, so an older client cannot break the MIT → Enterprise swap by sending
+// its own version number.
+//
+// The Worker answers from the R2 mirror (download.hartwell-labs.pl) first:
+// the URL needs the `X-Talus-License` header, so `headers` is sent only to
+// clients that advertise `capabilities: ["r2-headers"]`. Older clients keep a
+// plain GitHub URL. A grant without a 64-hex `sha256` and a non-zero `size` is
+// never returned: the client would fail its hash gate for no useful reason.
 ```
 
 ## Security model

@@ -7,6 +7,12 @@
 #
 # Secrets (set once, never committed):
 #   npx wrangler secret put ADMIN_TOKEN
+#   npx wrangler secret put DOWNLOAD_TOKEN_SECRET   (HMAC key for mirror URLs)
+#
+# DOWNLOAD_TOKEN_SECRET signs the `?t=` token in an Enterprise mirror URL. The
+# token is how a client that cannot send `X-Talus-License` (every build before
+# 0.9.2) still downloads the licensed artifact. Without it the grant falls back
+# to GitHub, which needs GITHUB_TOKEN.
 
 name = "talus-license-server"
 main = "src/index.js"

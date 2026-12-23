@@ -38,6 +38,8 @@ use serde::{Deserialize, Serialize};
 
 // Pretty-key codec (TALUS-XXXXX-… ↔ canonical payload.signature).
 pub mod format;
+// Automatic MIT → Enterprise build swap, driven by the licence tier.
+pub mod install;
 
 // ── Integrity check ───────────────────────────────────────────────────────
 
@@ -591,7 +593,9 @@ fn post_activation_api<T: serde::de::DeserializeOwned>(
 ) -> Result<(reqwest::StatusCode, T)> {
     let client = reqwest::blocking::Client::builder()
         .timeout(std::time::Duration::from_secs(timeout_secs))
-        .connect_timeout(std::time::Duration::from_secs(5))
+        // A dead endpoint must fall through to failover quickly: the old 5 s
+        // connect timeout made a down primary cost the customer 5 s per call.
+        .connect_timeout(std::time::Duration::from_secs(3))
         .https_only(true)
         .danger_accept_invalid_certs(false)
         .user_agent(format!("talus-installer/{}", env!("CARGO_PKG_VERSION")))
@@ -646,8 +650,19 @@ fn post_activation_api<T: serde::de::DeserializeOwned>(
                     ));
                 }
 
-                let parsed: T = serde_json::from_slice(&bytes)
-                    .with_context(|| format!("failed to parse response from {server_url}"))?;
+                let parsed: T = serde_json::from_slice(&bytes).with_context(|| {
+                    // A Cloudflare error page is HTML, not JSON. Show the status
+                    // and a short body so the operator sees why the call failed
+                    // instead of just "expected value at line 1".
+                    let snippet: String = String::from_utf8_lossy(&bytes)
+                        .chars()
+                        .take(160)
+                        .collect();
+                    format!(
+                        "failed to parse response from {server_url} (HTTP {status}): {}",
+                        snippet.trim()
+                    )
+                })?;
                 return Ok((status, parsed));
             }
             Err(err) if i + 1 < servers.len() => {
@@ -723,6 +738,21 @@ fn resolve_short_key(short_key: &str) -> Result<String> {
     Ok(jwt)
 }
 
+/// True when the string has the shape of a canonical signed key:
+/// `base64(payload).base64(64-byte signature)`. It does not verify anything —
+/// it only routes the failure to the signature check instead of /redeem.
+fn looks_like_signed_key(key: &str) -> bool {
+    let parts: Vec<&str> = key.trim().split('.').collect();
+    if parts.len() != 2 || parts[0].is_empty() || parts[1].is_empty() {
+        return false;
+    }
+    BASE64.decode(parts[0]).is_ok()
+        && BASE64
+            .decode(parts[1])
+            .map(|sig| sig.len() == 64)
+            .unwrap_or(false)
+}
+
 /// Activation request sent to the server.
 #[derive(Serialize)]
 struct ActivationRequest {
@@ -744,6 +774,10 @@ struct ActivationResponse {
     message: Option<String>,
     #[allow(dead_code)]
     tier: Option<String>,
+    // Server may include a display form of the license key; accept it so
+    // strict deserialization does not reject the response.
+    #[allow(dead_code)]
+    license_key_display: Option<String>,
 }
 
 /// Activation rate limiter — max 5 attempts per 5 minutes.
@@ -828,11 +862,13 @@ pub fn activate_license(key: &str) -> Result<LicenseCache> {
     // hands out keys the owner signed — it cannot alter license terms.
     let key_owned: String = if format::is_short(key) {
         resolve_short_key(key)?
+    } else if format::is_pretty(key) || looks_like_signed_key(key) {
+        // Shaped like a Talus key: a failed signature below is the real
+        // answer. Sending it to /redeem as a store key replaced "retired
+        // signing key" and "invalid signature" with "not found".
+        key.to_string()
     } else {
-        match LicenseKey::parse(key) {
-            Ok(_) => key.to_string(),
-            Err(_) => redeem_store_key(key)?,
-        }
+        redeem_store_key(key)?
     };
     let key: &str = &key_owned;
 
@@ -875,18 +911,41 @@ pub fn activate_license(key: &str) -> Result<LicenseCache> {
         version: env!("CARGO_PKG_VERSION").to_string(),
     };
 
-    let (status, body): (_, ActivationResponse) =
-        post_activation_api("/api/v1/activate", &request, 30)?;
-
-    if !status.is_success() || !body.success {
-        let msg = body.message.unwrap_or_else(|| "unknown error".into());
-        audit_log(
-            "ACTIVATE_FAILED",
-            &license_key.payload.license_id,
-            &format!("{status}: {msg}"),
-        );
-        bail!("activation failed ({status}): {msg}");
-    }
+    // The Ed25519 signature is the entitlement; the seat check is a service.
+    // When the server cannot be reached at the connection level, keep the
+    // signed key and bind it to this machine anyway. The agent then runs for
+    // the offline grace window instead of refusing a customer who paid and has
+    // a valid key but no route to the internet. HTTP errors (revoked key, seat
+    // limit, expired) still fail — those come from shared authoritative state.
+    let (token, token_expires_at) =
+        match post_activation_api::<ActivationResponse>("/api/v1/activate", &request, 12) {
+            Ok((status, body)) if status.is_success() && body.success => {
+                (body.token, body.expires_at)
+            }
+            Ok((status, body)) => {
+                let msg = body.message.unwrap_or_else(|| "unknown error".into());
+                audit_log(
+                    "ACTIVATE_FAILED",
+                    &license_key.payload.license_id,
+                    &format!("{status}: {msg}"),
+                );
+                bail!("activation failed ({status}): {msg}");
+            }
+            Err(err) => {
+                audit_log(
+                    "ACTIVATED_OFFLINE",
+                    &license_key.payload.license_id,
+                    &format!("server unreachable: {err}"),
+                );
+                eprintln!("[talus] ⚠ activation server unreachable: {err}");
+                eprintln!(
+                    "[talus]   the key's signature is valid — activating offline for up to \
+                     {OFFLINE_GRACE_DAYS} days"
+                );
+                eprintln!("[talus]   run `talus license activate` again when the network is back");
+                (None, None)
+            }
+        };
 
     // Update payload with machine ID
     let mut payload = license_key.payload;
@@ -895,9 +954,9 @@ pub fn activate_license(key: &str) -> Result<LicenseCache> {
     let cache = LicenseCache {
         key: key.to_string(),
         payload,
-        activation_token: body.token,
+        activation_token: token,
         activated_at: Some(chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()),
-        token_expires_at: body.expires_at,
+        token_expires_at,
     };
 
     cache.save()?;
@@ -919,17 +978,37 @@ pub fn activate_license(key: &str) -> Result<LicenseCache> {
 #[allow(dead_code)]
 struct DownloadGrantResponse {
     success: bool,
+    // Defaults, because a denied grant is `{ success: false, message }`.
+    // Without them the strict parser replaced the server's reason ("seat
+    // limit reached", "machine not activated") with "failed to parse", which
+    // is the one message that never helps an operator.
+    #[serde(default)]
     url: String,
+    #[serde(default)]
     expires_in: u32,
+    #[serde(default)]
     sha256: String,
+    #[serde(default)]
     size: u64,
+    #[serde(default)]
     version: String,
+    #[serde(default)]
     artifact_sig: Option<String>,
+    /// Extra request headers for the artifact URL. The R2 mirror returns
+    /// `X-Talus-License` here, so the client never has to know which storage
+    /// backend served the grant.
+    #[serde(default)]
+    headers: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
     tier: String,
+    #[serde(default)]
     message: Option<String>,
 }
 
 /// Download the appropriate binary for this license tier.
+///
+/// `target_version` pins a release tag; `None` asks the server for the latest.
+/// `current_version` is only used for the downgrade check.
 ///
 /// Flow:
 /// 1. POST /api/v1/download-grant with license_key + machine_id + nonce
@@ -947,6 +1026,7 @@ struct DownloadGrantResponse {
 /// - Response size capped at 50 MB
 pub fn download_artifact(
     tier: &str,
+    target_version: Option<&str>,
     current_version: Option<&str>,
     allow_downgrade: bool,
 ) -> Result<(PathBuf, String)> {
@@ -968,9 +1048,18 @@ pub fn download_artifact(
             "machine_id": machine_id,
             "nonce": nonce,
             "target": target,
-            "version": current_version,
+            // Advertise the mirror-header support so a new server can hand out
+            // an R2 URL with `X-Talus-License`. Older servers ignore it; older
+            // CLIENTS do not send it, so they keep getting a plain GitHub URL
+            // their strict parser already understands.
+            "capabilities": ["r2-headers"],
+            // `None` means "latest release": the server resolves the tag.
+            // Sending the running version would pin the request to a tag the
+            // other build line may never have published, which silently broke
+            // every MIT → Enterprise swap.
+            "version": target_version,
         }),
-        20,
+        10,
     )
     .context("failed to contact license server for download grant")?
     .1;
@@ -999,6 +1088,24 @@ pub fn download_artifact(
     if !grant.url.starts_with("https://") {
         audit_log("DOWNLOAD_BAD_URL", &license_id, "non-HTTPS URL");
         bail!("download URL must be HTTPS");
+    }
+
+    // A grant without a usable checksum can never pass the hash gate. Say so
+    // here, with the release name, instead of failing later on "expected , got".
+    if grant.sha256.len() != 64
+        || !grant.sha256.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        audit_log("DOWNLOAD_NO_CHECKSUM", &license_id, &grant.version);
+        bail!(
+            "the license server returned no checksum for {} — try again in a minute",
+            grant.version
+        );
+    }
+    if grant.size == 0 {
+        bail!(
+            "the license server returned no size for {} — try again in a minute",
+            grant.version
+        );
     }
 
     let download_dir = std::env::temp_dir();
@@ -1032,15 +1139,23 @@ pub fn download_artifact(
     {
         let client = reqwest::blocking::Client::builder()
             .timeout(std::time::Duration::from_secs(60))
-            .connect_timeout(std::time::Duration::from_secs(5))
+            .connect_timeout(std::time::Duration::from_secs(3))
             .https_only(true)
             .user_agent(format!("talus-installer/{}", env!("CARGO_PKG_VERSION")))
             .redirect(reqwest::redirect::Policy::limited(3))
             .build()
             .context("failed to create HTTP client for download")?;
 
-        let response = client
-            .get(&grant.url)
+        let mut request = client.get(&grant.url);
+        for (name, value) in &grant.headers {
+            let header = reqwest::header::HeaderName::from_bytes(name.as_bytes())
+                .with_context(|| format!("license server sent an invalid header name: {name}"))?;
+            let value = reqwest::header::HeaderValue::from_str(value)
+                .with_context(|| format!("license server sent an invalid {name} header"))?;
+            request = request.header(header, value);
+        }
+
+        let response = request
             .send()
             .context("failed to start artifact download")?;
 
@@ -1232,7 +1347,7 @@ fn generate_nonce() -> String {
 }
 
 /// Compare two semver-ish version strings. Returns negative/zero/positive.
-fn version_compare(a: &str, b: &str) -> i32 {
+pub(crate) fn version_compare(a: &str, b: &str) -> i32 {
     let parse = |s: &str| {
         s.trim_start_matches('v')
             .split('.')
@@ -1310,6 +1425,17 @@ pub fn deactivate_license() -> Result<()> {
     );
     LicenseCache::clear()?;
     eprintln!("[talus] ✓ license deactivated");
+
+    // Leave the Enterprise build too, so the next start does not keep
+    // Enterprise features without a licence. Only undoes a swap this tool made.
+    match install::restore_previous() {
+        Ok(Some(path)) => eprintln!(
+            "[talus] ✓ previous build restored at {} — restart Talus to leave Enterprise",
+            path.display()
+        ),
+        Ok(None) => {}
+        Err(err) => eprintln!("[talus] ⚠ could not restore the previous build: {err}"),
+    }
     Ok(())
 }
 
@@ -1354,14 +1480,21 @@ pub fn verify_cached_license() -> Result<LicenseCache> {
         }
     }
 
-    // Verify config file integrity
+    // Verify config file integrity. This is a tamper *signal*, not the
+    // entitlement: the signed key above is authoritative. The HMAC is derived
+    // from the machine fingerprint, so a hostname change or a copied config
+    // dir used to lock a paying customer out with no way to recover from the
+    // CLI. Warn, refresh the snapshot and continue.
     if !verify_config_integrity().unwrap_or(false) {
         audit_log(
             "CONFIG_TAMPERED",
             &cache.payload.license_id,
-            "config integrity check failed",
+            "config integrity check failed — snapshot refreshed, license kept",
         );
-        bail!("config files have been tampered with — re-activate required");
+        eprintln!(
+            "[talus] ⚠ config integrity check failed — the signed license key is still valid"
+        );
+        let _ = save_config_integrity();
     }
 
     // Check expiry
@@ -1654,6 +1787,13 @@ impl LicenseState {
     /// Check if a specific feature is enabled.
     pub fn allows(&self, feature: &str) -> bool {
         self.features.contains(feature)
+    }
+
+    /// True when this state is any Enterprise entitlement: a paid key, an
+    /// offline-activated key or the 30-day trial. This is the gate the
+    /// Enterprise build uses — it needs the tier, not a server token.
+    pub fn has_enterprise_access(&self) -> bool {
+        self.tier == LicenseTier::Enterprise
     }
 
     /// Get the tier display name.
@@ -2044,7 +2184,7 @@ pub fn show_license_info() -> Result<()> {
             );
             println!(
                 "  {tc}║{r}  Tier:         {tc}{:<33}{r}{tc}║{r}",
-                cache.payload.tier
+                cache.payload.tier.to_string()
             );
             if let Some(ref org) = cache.payload.organization {
                 println!("  {tc}║{r}  Organization: {:<33}{tc}║{r}", org);
@@ -2347,6 +2487,14 @@ mod tests {
         let mut sorted = features.clone();
         sorted.sort();
         assert_eq!(features, sorted);
+    }
+
+    #[test]
+    fn enterprise_access_follows_the_tier() {
+        // The Enterprise binary gates on the tier, not on a server token: an
+        // offline-activated key and the trial must both enable it.
+        assert!(!LicenseState::community().has_enterprise_access());
+        assert!(LicenseState::trial().has_enterprise_access());
     }
 
     #[test]

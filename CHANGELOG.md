@@ -2,6 +2,37 @@
 
 All notable changes to talus-process-monitor will be documented in this file.
 
+## [0.9.2] - 2026-12-23
+
+### Added
+- Automatic MIT → Enterprise swap: `talus license activate <KEY>` with an
+  Enterprise key saves the activation, downloads the licensed build, verifies
+  its SHA-256 and ELF header, and replaces the running binary atomically. The
+  previous binary is kept as `<name>.prev`.
+- `talus license upgrade [--version vX] [--download-only]` installs or updates
+  the Enterprise build. Without root, the verified artifact is kept in
+  `~/.cache/talus/` and the exact `sudo install` command is printed.
+- Failover between activation servers on connection errors, with a 3 s connect
+  timeout so a dead endpoint cannot hang an activation.
+- `license deactivate` puts the `.prev` build back when this tool performed the
+  swap (marker `<name>.enterprise`).
+
+### Changed
+- `download-grant` responses and requests moved to the R2 mirror
+  (`download.hartwell-labs.pl`). The URL carries a short-lived signed token, so
+  clients that cannot send a header still download the licensed artifact. The
+  mirror is preferred over the GitHub API, and a grant without a 64-hex
+  checksum is never issued.
+- Activation client keeps a valid signed key when the server is unreachable
+  (offline grace), and shows the HTTP status and body when a server reply is
+  not JSON.
+
+### Fixed
+- License keys shaped like native keys but carrying a bad signature no longer
+  get routed to the store-redeem endpoint, which turned "invalid signature"
+  into "not found".
+- `license show` tier row aligned correctly (custom `Display` ignored width).
+
 ## [0.9.1] - 2026-12-22
 
 ### Added
