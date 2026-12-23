@@ -47,6 +47,10 @@ pub struct Hooks {
     /// `start_web_server` by the Enterprise binary's main.
     #[allow(clippy::type_complexity)]
     pub web: Option<fn(Monitor, SocketAddr, u64) -> Result<()>>,
+    /// True only in the Enterprise binary. The MIT build keeps the default
+    /// `false`, so the licence code can tell whether an Enterprise key still
+    /// needs the signed Enterprise build installed.
+    pub enterprise_binary: bool,
 }
 
 use serde_json::json;
@@ -193,10 +197,23 @@ pub struct UpdateArgs {
 
 #[derive(Subcommand)]
 enum LicenseAction {
-    /// Activate a license key online
+    /// Activate a license key online. An Enterprise key also installs the
+    /// Enterprise build automatically.
     Activate {
-        /// The license key string (format: <payload>.<signature>)
+        /// The license key string (short key, pretty key or canonical key)
         key: String,
+        /// Do not install the Enterprise build after activation
+        #[arg(long)]
+        no_upgrade: bool,
+    },
+    /// Install or update the Enterprise build for the active license
+    Upgrade {
+        /// Pin a specific release tag (default: latest)
+        #[arg(long, value_name = "TAG")]
+        version: Option<String>,
+        /// Only download and verify the artifact; do not install it
+        #[arg(long)]
+        download_only: bool,
     },
     /// Deactivate the current license (release machine binding)
     Deactivate,
@@ -339,6 +356,92 @@ pub struct MonitorArgs {
     memlp_checkpoint: Option<PathBuf>,
 }
 
+/// Activate a key, then make the running build match the entitlement it grants.
+///
+/// An Enterprise key in the MIT build used to be a dead end: the key verified
+/// and then unlocked nothing, because the code lives in a different binary.
+/// Now activation also fetches and installs that binary. A failed install never
+/// fails the activation — the key is already saved, and `talus license upgrade`
+/// retries without asking for the key again.
+fn activate_and_apply(key: &str, no_upgrade: bool, enterprise_binary: bool) -> Result<()> {
+    let cache = license::activate_license(key)?;
+    eprintln!(
+        "[talus] ✓ License {} activated ({})",
+        cache.payload.license_id, cache.payload.tier
+    );
+
+    if cache.payload.tier != license::LicenseTier::Enterprise {
+        eprintln!("[talus] restart talus to apply the license.");
+        return Ok(());
+    }
+    if enterprise_binary {
+        eprintln!("[talus] this is already the Enterprise build — restart talus to apply it.");
+        return Ok(());
+    }
+    if no_upgrade {
+        eprintln!("[talus] Enterprise key accepted. This is the MIT build.");
+        eprintln!("[talus] run `talus license upgrade` to install the Enterprise build.");
+        return Ok(());
+    }
+
+    eprintln!("[talus] Enterprise key accepted — installing the Enterprise build...");
+    match license::install::install_enterprise(None, false) {
+        Ok(outcome) => {
+            eprintln!(
+                "[talus] ✓ Enterprise {} installed at {}",
+                outcome.version,
+                outcome.path.display()
+            );
+            if let Some(ref backup) = outcome.backup {
+                eprintln!("[talus]   previous binary kept at {}", backup.display());
+            }
+            if let Some(ref note) = outcome.note {
+                eprintln!("[talus]   {note}");
+            }
+            Ok(())
+        }
+        Err(err) => {
+            eprintln!(
+                "[talus] ⚠ the license is active, but the Enterprise build was not installed:"
+            );
+            for line in format!("{err:#}").lines() {
+                eprintln!("[talus]   {line}");
+            }
+            eprintln!("[talus] retry with `talus license upgrade`.");
+            Ok(())
+        }
+    }
+}
+
+/// `talus license upgrade` — install or update the Enterprise build.
+fn run_upgrade(version: Option<&str>, download_only: bool) -> Result<()> {
+    eprintln!("[talus] fetching the licensed Enterprise release...");
+    let outcome = license::install::install_enterprise(version, download_only)?;
+    if download_only {
+        eprintln!(
+            "[talus] ✓ Enterprise {} downloaded and verified at {}",
+            outcome.version,
+            outcome.path.display()
+        );
+        if let Some(ref note) = outcome.note {
+            eprintln!("[talus]   {note}");
+        }
+        return Ok(());
+    }
+    eprintln!(
+        "[talus] ✓ Enterprise {} installed at {}",
+        outcome.version,
+        outcome.path.display()
+    );
+    if let Some(ref backup) = outcome.backup {
+        eprintln!("[talus]   previous binary kept at {}", backup.display());
+    }
+    if let Some(ref note) = outcome.note {
+        eprintln!("[talus]   {note}");
+    }
+    Ok(())
+}
+
 /// The one entry point, called by both builds.
 ///
 /// The MIT binary calls this with `Hooks::default()` and gets a detector that
@@ -352,12 +455,13 @@ pub fn main_with(hooks: Hooks) -> Result<()> {
     match cli.command {
         // ── License subcommand — no root required ─────────────────────
         Some(Commands::License { action }) => match action {
-            LicenseAction::Activate { key } => {
-                license::activate_license(&key)?;
-                eprintln!();
-                eprintln!("[talus] ✓ License activated. Restart talus to apply.");
-                Ok(())
+            LicenseAction::Activate { key, no_upgrade } => {
+                activate_and_apply(&key, no_upgrade, hooks.enterprise_binary)
             }
+            LicenseAction::Upgrade {
+                version,
+                download_only,
+            } => run_upgrade(version.as_deref(), download_only),
             LicenseAction::Deactivate => license::deactivate_license(),
             LicenseAction::Show => license::show_license_info(),
             LicenseAction::Verify => {
@@ -448,6 +552,30 @@ pub fn main_with(hooks: Hooks) -> Result<()> {
             run_monitor(args, hooks)
         }
         // ── Opt-in updater — no root required, never automatic ─────────
+        // The MIT updater would replace the Enterprise build with the public
+        // one. The Enterprise binary stays on the licensed release channel.
+        Some(Commands::Update(args)) if hooks.enterprise_binary => {
+            if args.files {
+                bail!(
+                    "`update --files` updates the MIT source tree; the Enterprise build uses \
+                     `talus license upgrade`"
+                );
+            }
+            if !args.install {
+                eprintln!(
+                    "[talus] this is the Enterprise build; updates come from the licensed release channel"
+                );
+                eprintln!(
+                    "[talus] run `talus license upgrade` to fetch the latest Enterprise release."
+                );
+                return Ok(());
+            }
+            if !args.yes && !confirm("Install the latest Enterprise build now? [y/N] ")? {
+                eprintln!("[talus] cancelled, nothing changed.");
+                return Ok(());
+            }
+            run_upgrade(None, false)
+        }
         Some(Commands::Update(args)) => {
             if args.files {
                 crate::update::run_files(&args.repo, args.dest.as_deref(), args.yes)
@@ -722,6 +850,9 @@ fn confirm(question: &str) -> Result<bool> {
 /// arrives with no responder and no sinks, and so reports verdicts without
 /// acting on them.
 pub fn run_monitor(args: MonitorArgs, hooks: Hooks) -> Result<()> {
+    // Read this before the hooks are consumed. It is the only reliable
+    // difference between the two builds at runtime.
+    let enterprise_binary = hooks.enterprise_binary;
     // Give the diagnose mode a clear, helpful non-root message before
     // Monitor::start would bail with a generic error.
     // SAFETY: geteuid() is a simple syscall that always succeeds and returns
@@ -736,11 +867,11 @@ pub fn run_monitor(args: MonitorArgs, hooks: Hooks) -> Result<()> {
 
     // --auto-kill is accepted and does nothing here. The detector reaches the
     // verdict and reports "no response sent"; the responder that would act is
-    // in the private crate. Refusing the flag instead would suggest a licence
-    // would help, and it would not.
-    // Four flags remain that this build cannot honour. Saying so once is
-    // clearer than four license boxes, and it is the truth: a licence would not
-    // help, because the code they would enable is in a different repository.
+    // in the private crate.
+    // These flags remain that this build cannot honour. Saying so once is
+    // clearer than six license boxes. An Enterprise key does help now — it
+    // installs the signed build that contains this code — so the message names
+    // that command instead of implying the key changes nothing.
     let enterprise_only: &[(&str, bool)] = &[
         ("--web", args.web.is_some()),
         ("--kafka-brokers", args.kafka_brokers.is_some()),
@@ -753,7 +884,7 @@ pub fn run_monitor(args: MonitorArgs, hooks: Hooks) -> Result<()> {
     // Enterprise binary, which supplies a responder and a sink list; refusing
     // unconditionally would have the commercial build rejecting its own flags,
     // which is what an earlier version of this file did.
-    let has_enterprise = hooks.responder.is_some() || hooks.sinks.is_some() || hooks.web.is_some();
+    let has_enterprise = enterprise_binary;
     if let Some((flag, _)) = enterprise_only
         .iter()
         .filter(|_| !has_enterprise)
@@ -767,13 +898,28 @@ pub fn run_monitor(args: MonitorArgs, hooks: Hooks) -> Result<()> {
         eprintln!("║                                                          ║");
         eprintln!("║  This binary is MIT and contains no dashboard code,      ║");
         eprintln!("║  no Kafka producer, no ClickHouse or MemGraph client.    ║");
-        eprintln!("║  A licence key would not change that — the source is not  ║");
-        eprintln!("║  in this repository.                                     ║");
+        eprintln!("║  The Enterprise build is a separate, signed download.  ║");
+        eprintln!("║  Activate a key and Talus installs it automatically:   ║");
+        eprintln!("║    talus license activate <KEY>                        ║");
         eprintln!("║                                                          ║");
         eprintln!("║  Enterprise:  contact@hartwell-labs.pl                     ║");
         eprintln!("╚══════════════════════════════════════════════════════════╝");
         eprintln!();
         bail!("{flag} is an Enterprise feature");
+    }
+
+    // A key is saved in the cache, but this is still the MIT binary. Say so
+    // once, with the one command that fixes it. The monitor itself stays off
+    // the network — the swap happens only when the operator runs it.
+    if !has_enterprise {
+        if let Ok(Some(cache)) = license::LicenseCache::load() {
+            if cache.payload.tier == license::LicenseTier::Enterprise {
+                eprintln!(
+                    "[talus] Enterprise license found, but this is the MIT build. \
+                     Run `talus license upgrade` to install the Enterprise build."
+                );
+            }
+        }
     }
 
     let bpf_path = resolve_bpf_path(args.bpf.as_ref())?;
@@ -837,11 +983,17 @@ pub fn run_monitor(args: MonitorArgs, hooks: Hooks) -> Result<()> {
     // this binary does not have, which is the one thing the split exists to
     // stop. The key is still shown and still validated — it is the same key
     // the Enterprise build takes — it just does not change this banner.
-    let tier_label = if license_state.is_activated && has_enterprise {
-        format!("{}Enterprise", banner_color)
-    } else if license_state.is_activated {
+    let tier_label = if has_enterprise && license_state.has_enterprise_access() {
+        // The Enterprise binary, with a paid key, an offline-activated key or
+        // the trial. All three carry the Enterprise tier.
+        format!("{banner_color}Enterprise")
+    } else if has_enterprise {
+        // Enterprise build, no entitlement: it detects and reports, and every
+        // verdict is shown as unacted.
+        "\x1b[33mEnterprise (unlicensed — detection only)\x1b[0m".to_string()
+    } else if license_state.has_enterprise_access() {
         format!(
-            "{}MIT (key accepted — Enterprise features are in a different build)",
+            "{}MIT (Enterprise key accepted — run `talus license upgrade`)",
             banner_color
         )
     } else {

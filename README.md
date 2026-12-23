@@ -5,13 +5,13 @@
 >
 > ```bash
 > BIN="$(command -v talus-monitor || echo /usr/local/bin/talus-monitor)"
-> curl -fL -o /tmp/talus-monitor https://github.com/Hartwell-Labs/talus-process-monitor/releases/download/v0.9.1/talus-tui
+> curl -fL -o /tmp/talus-monitor https://github.com/Hartwell-Labs/talus-process-monitor/releases/download/v0.9.2/talus-tui
 > chmod +x /tmp/talus-monitor
 > sudo install -m755 /tmp/talus-monitor "$BIN"
 > ```
 >
 > After this one-time replace, `talus-monitor update --install` works normally:
-> 0.9.1 verifies the Sigstore bundle and offers to install `cosign` if it is missing.
+> 0.9.2 verifies the Sigstore bundle and offers to install `cosign` if it is missing.
 
 > **Moved.** This repository now lives at
 > [`Hartwell-Labs/talus-process-monitor`](https://github.com/Hartwell-Labs/talus-process-monitor).
@@ -123,8 +123,8 @@ sudo talus-monitor run monitor --auto-kill
 ## Quick Start (30 seconds)
 
 ```bash
-# 1. Get the current binary (v0.9.1, embedded eBPF object)
-curl -fLO https://download.hartwell-labs.pl/mit/0.9.1/talus-monitor
+# 1. Get the current binary (v0.9.2, embedded eBPF object)
+curl -fLO https://download.hartwell-labs.pl/mit/0.9.2/talus-monitor
 chmod +x talus-monitor
 
 # 2. Run it — monitor-only mode

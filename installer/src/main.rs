@@ -742,7 +742,9 @@ fn perform_install(
                             license::LicenseTier::Community => "community",
                             license::LicenseTier::Enterprise => "enterprise",
                         };
-                        license::download_artifact(tier, None, false)
+                        // The installer always takes the latest release; there
+                        // is no "current" build to compare against.
+                        license::download_artifact(tier, None, None, true)
                             .map(|(path, _)| path)
                             .with_context(|| {
                                 format!("{not_found:#}; license-server download failed")

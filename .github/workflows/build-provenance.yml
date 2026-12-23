@@ -445,10 +445,12 @@ jobs:
           jq -n \
             --argjson monitor "$(stat -c%s final/talus-tui)" \
             --argjson installer "$(stat -c%s final/talus-installer)" \
+            --arg monitor_sha "$(sha256sum final/talus-tui | cut -d' ' -f1)" \
+            --arg installer_sha "$(sha256sum final/talus-installer | cut -d' ' -f1)" \
             --arg notes "$NOTES" \
             '{files:[
-                {name:"talus-monitor", size:$monitor},
-                {name:"talus-installer", size:$installer}
+                {name:"talus-monitor", size:$monitor, sha256:$monitor_sha},
+                {name:"talus-installer", size:$installer, sha256:$installer_sha}
              ], notes:$notes}' \
           | curl -fsS -X POST \
               -H "Authorization: Bearer ${TOKEN}" \

@@ -78,7 +78,7 @@ import { createDB } from './db.js';
 
 // Artifact distribution on download.hartwell-labs.pl, backed by the private
 // R2 bucket. MIT is cacheable and public; Enterprise requires a live license.
-import { handle_download_request } from './downloads.js';
+import { handle_download_request, sign_download_token } from './downloads.js';
 
 // Key-format codec: customers get short keys (TALUS-XXXXX-…) with the
 // signed JWT bound server-side; the server verifies signatures on the
@@ -664,13 +664,16 @@ async function handle_activate(request, env) {
     .bind(license_id, machine_id, hostname || null, token, now, (active?.n ?? 0) + 1)
     .run();
 
+  // Response fields are a compatibility contract: released clients parse with
+  // `deny_unknown_fields`, so an extra field is a hard activation failure for
+  // every installed 0.9.x binary. Do not add fields here without a client
+  // release that accepts them first.
   return json_response({
     success: true,
     token,
     expires_at: expires_at ?? null,
     tier,
     message: 'license activated',
-    license_key_display: await to_pretty(effective_key, sha256_hex_bytes),
   });
 }
 
@@ -692,6 +695,82 @@ async function handle_activate(request, env) {
 //
 
 const DOWNLOAD_URL_TTL_S = 300; // 5 minutes — links are short-lived
+
+/// Prefer the Worker's own R2 mirror for a grant: same origin, Cloudflare edge,
+/// no GitHub API call, and a checksum that is already in the manifest. Returns
+/// null when the manifest has no matching version, file or checksum, so the
+/// GitHub path stays as a fallback for releases published before R2 existed.
+async function r2_grant(env, line, requested, file_name) {
+  if (!env.DOWNLOADS) return null;
+  let manifest;
+  try {
+    const object = await env.DOWNLOADS.get(`${line}/index.json`);
+    if (!object) return null;
+    manifest = JSON.parse(await object.text());
+  } catch {
+    return null;
+  }
+
+  const versions = Array.isArray(manifest?.versions) ? manifest.versions : [];
+  const compare = (a, b) => {
+    const left = String(a).split('.').map((n) => parseInt(n, 10) || 0);
+    const right = String(b).split('.').map((n) => parseInt(n, 10) || 0);
+    for (let i = 0; i < 3; i++) {
+      if ((left[i] || 0) !== (right[i] || 0)) return (left[i] || 0) - (right[i] || 0);
+    }
+    return 0;
+  };
+
+  let entry = null;
+  if (requested) {
+    const wanted = String(requested).replace(/^v/, '');
+    entry = versions.find((v) => v.version === wanted) || null;
+  } else {
+    entry = versions.slice().sort((a, b) => compare(a.version, b.version)).pop() || null;
+  }
+
+  // A requested version that has already fallen out of retention must not
+  // fail the grant: those clients asked with their own build version, which is
+  // not the enterprise line's version at all.
+  if (!entry) {
+    entry = versions.slice().sort((a, b) => compare(a.version, b.version)).pop() || null;
+  }
+  if (!entry) return null;
+
+  const file = (entry.files || []).find((f) => f.name === file_name);
+
+  // The manifest only carries a hash when the release workflow sent one.
+  // Releases published before that change still have their
+  // checksums-sha256.txt in R2, so read the hash from there before giving up.
+  let sha256 = /^[0-9a-f]{64}$/.test(file?.sha256 || '') ? file.sha256 : '';
+  if (!sha256) {
+    try {
+      const cs = await env.DOWNLOADS.get(`${line}/${entry.version}/checksums-sha256.txt`);
+      if (cs) sha256 = checksum_for(await cs.text(), file_name);
+    } catch {
+      // fall through: no hash means the GitHub path takes over
+    }
+  }
+  if (!sha256) return null;
+
+  let size = file?.size || 0;
+  if (!size) {
+    try {
+      const head = await env.DOWNLOADS.head(`${line}/${entry.version}/${file_name}`);
+      size = head?.size || 0;
+    } catch {
+      size = 0;
+    }
+  }
+  if (!(size > 0)) return null;
+
+  return {
+    url: `https://download.hartwell-labs.pl/${line}/${entry.version}/${file_name}`,
+    sha256,
+    size,
+    version: `v${entry.version}`,
+  };
+}
 
 async function handle_download_grant(request, env) {
   if (!env.DB) return env_error('DB binding');
@@ -860,56 +939,146 @@ async function handle_download_grant(request, env) {
 
   // ── Determine artifact based on tier ───────────────────────────────────
   const target = str_field(body.value.target) || 'x86_64-unknown-linux-gnu';
+  // The R2 mirror needs the key echoed in a request header on the download.
+  // Only clients that advertise support get that grant; older strict clients
+  // would reject the extra `headers` field, so they stay on the GitHub path.
+  const supports_mirror_headers =
+    Array.isArray(body.value.capabilities) &&
+    body.value.capabilities.includes('r2-headers');
 
   if (tier === 'community') {
-    const repo = 'Hartwell-Labs/talus-process-monitor';
     const asset_name = target.includes('aarch64')
-      ? 'talus-monitor-linux-aarch64'
-      : 'process-monitor';
-    const release_tag = version || await latest_release_tag(env, repo, null);
-    const { sha256, size } = await fetch_public_release_asset(
-      env, repo, release_tag, asset_name,
-    );
-
-    return json_response({
-      success: true,
-      url: `https://github.com/${repo}/releases/download/${release_tag}/${asset_name}`,
-      expires_in: DOWNLOAD_URL_TTL_S,
-      sha256,
-      size,
-      version: release_tag,
-      artifact_sig: null,
-      tier: 'community',
-    });
-  }
-
-  // Enterprise: private repo — use GitHub PAT for private repo access
-  if (tier === 'enterprise') {
-    if (!env.GITHUB_TOKEN) {
-      return env_error('GITHUB_TOKEN');
+      ? 'talus-monitor-aarch64'
+      : 'talus-monitor';
+    const mirror = await r2_grant(env, 'mit', version, asset_name);
+    if (mirror) {
+      return json_response({
+        success: true,
+        url: mirror.url,
+        expires_in: DOWNLOAD_URL_TTL_S,
+        sha256: mirror.sha256,
+        size: mirror.size,
+        version: mirror.version,
+        artifact_sig: null,
+        tier: 'community',
+      });
     }
 
-    const repo = 'Hartwell-Labs/talus-enterprise';
-    const gh_token = env.GITHUB_TOKEN;
-    const release_tag = version || await latest_release_tag(env, repo, gh_token);
+    const repo = 'Hartwell-Labs/talus-process-monitor';
+    try {
+      const release_tag = await release_tag_for(env, repo, version, null);
+      const { sha256, size } = await fetch_public_release_asset(
+        env, repo, release_tag, asset_name,
+      );
+      if (!sha256) {
+        return json_response(
+          { success: false, message: `release ${release_tag} has no checksum for ${asset_name}` },
+          502,
+        );
+      }
+      return json_response({
+        success: true,
+        url: `https://github.com/${repo}/releases/download/${release_tag}/${asset_name}`,
+        expires_in: DOWNLOAD_URL_TTL_S,
+        sha256,
+        size,
+        version: release_tag,
+        artifact_sig: null,
+        tier: 'community',
+      });
+    } catch (err) {
+      return json_response(
+        { success: false, message: `artifact source unavailable: ${String(err.message ?? err)}` },
+        502,
+      );
+    }
+  }
+
+  // Enterprise: the R2 mirror first (fast, same origin, checksum in the
+  // manifest), then the private GitHub release with a PAT.
+  if (tier === 'enterprise') {
     const asset_name = target.includes('aarch64')
       ? 'talus-monitor-enterprise-aarch64'
       : 'talus-monitor-enterprise';
 
-    const download = await get_github_asset_presigned(
-      repo, release_tag, asset_name, gh_token,
-    );
+    // Without the token secret the mirror URL cannot be opened by a client that
+    // has no header support, so keep those grants on the GitHub path.
+    // Older clients send their own MIT version here, which means nothing on the
+    // Enterprise line (a `0.9.1` request once matched the OLD enterprise
+    // build). Only a client that advertises header support is trusted to pin a
+    // version; everybody else gets the latest release.
+    const mirror = env.DOWNLOAD_TOKEN_SECRET
+      ? await r2_grant(
+          env,
+          'enterprise',
+          supports_mirror_headers ? version : null,
+          asset_name,
+        )
+      : null;
+    if (mirror) {
+      const token = await sign_download_token(
+        env.DOWNLOAD_TOKEN_SECRET,
+        'enterprise',
+        mirror.version.replace(/^v/, ''),
+        asset_name,
+      );
+      const grant = {
+        success: true,
+        url: token ? `${mirror.url}?t=${encodeURIComponent(token)}` : mirror.url,
+        expires_in: DOWNLOAD_URL_TTL_S,
+        sha256: mirror.sha256,
+        size: mirror.size,
+        version: mirror.version,
+        artifact_sig: null,
+        tier: 'enterprise',
+      };
+      // Only clients that advertised support may see a field their strict
+      // parser does not know. Everyone else uses the token in the URL.
+      if (supports_mirror_headers) {
+        grant.headers = { 'X-Talus-License': effective_canonical };
+      }
+      return json_response(grant);
+    }
 
-    return json_response({
-      success: true,
-      url: download.presigned_url,
-      expires_in: download.expires_in || DOWNLOAD_URL_TTL_S,
-      sha256: download.sha256,
-      size: download.size,
-      version: release_tag,
-      artifact_sig: download.artifact_sig,
-      tier: 'enterprise',
-    });
+    if (!env.GITHUB_TOKEN) {
+      return json_response(
+        { success: false, message: 'no mirror release and GITHUB_TOKEN is not set' },
+        502,
+      );
+    }
+
+    const repo = 'Hartwell-Labs/talus-enterprise';
+    const gh_token = env.GITHUB_TOKEN;
+    // A requested tag that does not exist must not fail the grant. Older
+    // builds send their own version here, and the two build lines do not
+    // share version numbers — the swap then silently never happened.
+    try {
+      const release_tag = await release_tag_for(env, repo, version, gh_token);
+      const download = await get_github_asset_presigned(
+        repo, release_tag, asset_name, gh_token,
+      );
+      if (!download.sha256) {
+        return json_response(
+          { success: false, message: `release ${release_tag} has no checksum for ${asset_name}` },
+          502,
+        );
+      }
+      return json_response({
+        success: true,
+        url: download.presigned_url,
+        expires_in: download.expires_in || DOWNLOAD_URL_TTL_S,
+        sha256: download.sha256,
+        size: download.size,
+        version: release_tag,
+        artifact_sig: download.artifact_sig,
+        tier: 'enterprise',
+      });
+    } catch (err) {
+      return json_response(
+        { success: false, message: `artifact source unavailable: ${String(err.message ?? err)}` },
+        502,
+      );
+    }
   }
 
   return json_response(
@@ -921,6 +1090,30 @@ async function handle_download_grant(request, env) {
 // ── GitHub helper ──────────────────────────────────────────────────────────
 // Uses a PAT (GITHUB_TOKEN) with `repo` scope for enterprise private repo access.
 // The token is stored as a Worker secret and never reaches the client.
+
+// Resolve a requested release tag, falling back to the latest release when
+// the tag is absent (or when no tag was requested at all).
+async function release_tag_for(env, repo, requested, gh_token) {
+  const latest = () => latest_release_tag(env, repo, gh_token);
+  if (!requested) return latest();
+  const tag = requested.startsWith('v') ? requested : `v${requested}`;
+  const headers = {
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28',
+    'User-Agent': 'talus-license-server',
+  };
+  if (gh_token) headers.Authorization = `token ${gh_token}`;
+  try {
+    const resp = await fetch(
+      `https://api.github.com/repos/${repo}/releases/tags/${encodeURIComponent(tag)}`,
+      { headers },
+    );
+    if (resp.ok) return tag;
+  } catch {
+    // fall through to latest
+  }
+  return latest();
+}
 
 // Get the latest release tag for a repo.
 async function latest_release_tag(env, repo, gh_token) {
@@ -946,28 +1139,35 @@ async function latest_release_tag(env, repo, gh_token) {
   return data.tag_name;
 }
 
+// Parse "<sha256>  <filename>" lines; the last matching line wins so a file
+// that appears twice cannot keep a stale hash.
+function checksum_for(text, name) {
+  let found = '';
+  for (const line of String(text).split('\n')) {
+    const trimmed = line.trim();
+    const with_marker = trimmed.charAt(0) === '*' ? trimmed.slice(1) : trimmed;
+    const parts = with_marker.split(/\s+/);
+    if (parts.length >= 2 && parts.slice(1).join(' ') === name && /^[0-9a-f]{64}$/i.test(parts[0])) {
+      found = parts[0].toLowerCase();
+    }
+  }
+  return found;
+}
+
 // Fetch checksum + size from a public release asset (no token needed).
 async function fetch_public_release_asset(env, repo, tag, asset_name) {
-  // Verify checksums from checksums-sha256.txt
+  // Verify checksums from checksums-sha256.txt of the REQUESTED tag, not
+  // /latest: a pinned version whose hash came from another release fails the
+  // client's hash gate every time.
   const checksum_url = `https://github.com/${repo}/releases/download/${tag}/checksums-sha256.txt`;
   const cs_resp = await fetch(checksum_url);
   if (!cs_resp.ok) {
     throw new Error(`failed to fetch checksums: ${cs_resp.status}`);
   }
-  const cs_text = await cs_resp.text();
-  // Format: "<sha256>  <filename>"
-  let sha256 = null;
-  for (const line of cs_text.split('\n')) {
-    const trimmed = line.trim();
-    if (trimmed.includes(asset_name)) {
-      sha256 = trimmed.split(/\s+/)[0];
-      break;
-    }
-  }
+  const sha256 = checksum_for(await cs_resp.text(), asset_name);
 
-  // Get asset metadata from the API
   const resp = await fetch(
-    `https://api.github.com/repos/${repo}/releases/latest`,
+    `https://api.github.com/repos/${repo}/releases/tags/${encodeURIComponent(tag)}`,
     {
       headers: {
         Accept: 'application/vnd.github+json',
@@ -976,28 +1176,31 @@ async function fetch_public_release_asset(env, repo, tag, asset_name) {
       },
     }
   );
+  if (!resp.ok) {
+    throw new Error(`GitHub API error: ${resp.status}`);
+  }
 
   const data = await resp.json();
   let size = 0;
-  let asset_sig = null;
-  for (const asset of data.assets) {
-    if (asset.name === asset_name) {
-      size = asset.size;
-    }
-    if (asset.name === 'talus-monitor-enterprise.sig' || asset.name === 'talus-monitor.sig') {
-      asset_sig = asset.browser_download_url;
-    }
+  for (const asset of data.assets || []) {
+    if (asset.name === asset_name) size = asset.size;
   }
 
-  return { sha256: sha256 || '', size, artifact_sig: asset_sig };
+  // No signature URL for the community line: its assets are not signed, and
+  // pointing the client at an unrelated .sig makes verification fail on the
+  // only check that matters (SHA-256).
+  return { sha256, size };
 }
 
 // For enterprise: get a presigned URL from GitHub's asset download endpoint.
 // Uses the GitHub PAT internally (with repo scope for private repos); the client
 // never sees the token.
 async function get_github_asset_presigned(repo, tag, asset_name, gh_token) {
+  const endpoint = tag
+    ? `https://api.github.com/repos/${repo}/releases/tags/${encodeURIComponent(tag)}`
+    : `https://api.github.com/repos/${repo}/releases/latest`;
   const resp = await fetch(
-    `https://api.github.com/repos/${repo}/releases/latest`,
+    endpoint,
     {
       headers: {
         Authorization: `token ${gh_token}`,
@@ -1046,10 +1249,11 @@ async function get_github_asset_presigned(repo, tag, asset_name, gh_token) {
     presigned_url = dl_resp.headers.get('Location');
   }
 
-  // If no presigned URL (e.g., different GitHub behavior), fall back to
-  // using the browser_download_url directly — the client can use the token.
+  // No Location means no usable URL for the client. browser_download_url is
+  // useless for a PRIVATE asset: it returns 404 without the PAT, which the
+  // client does not have. Fail the grant with a reason the operator can act on.
   if (!presigned_url) {
-    presigned_url = asset.browser_download_url;
+    throw new Error(`GitHub returned ${dl_resp.status} without a download URL`);
   }
 
   // Fetch checksum file (checksums-sha256.txt) via API — works for private repos.
@@ -1065,20 +1269,16 @@ async function get_github_asset_presigned(repo, tag, asset_name, gh_token) {
       },
       redirect: 'manual',
     });
-    // GitHub returns 302 → presigned URL; follow it to get the checksum file.
+    // GitHub normally answers 302 with a presigned URL, but it may also stream
+    // the file directly (200). Handle both; an empty hash is a broken grant.
+    let cs_text = '';
     if (cs_dl.status === 302 && cs_dl.headers.has('Location')) {
       const cs_follow = await fetch(cs_dl.headers.get('Location'));
-      if (cs_follow.ok) {
-        const cs_text = await cs_follow.text();
-        for (const line of cs_text.split('\n')) {
-          const trimmed = line.trim();
-          if (trimmed.includes(asset_name)) {
-            sha256 = trimmed.split(/\s+/)[0];
-            break;
-          }
-        }
-      }
+      if (cs_follow.ok) cs_text = await cs_follow.text();
+    } else if (cs_dl.ok) {
+      cs_text = await cs_dl.text();
     }
+    sha256 = checksum_for(cs_text, asset_name);
   }
 
   // Fetch the signature file (.sig) via API — works for private repos.
@@ -1094,10 +1294,9 @@ async function get_github_asset_presigned(repo, tag, asset_name, gh_token) {
       },
       redirect: 'manual',
     });
-    if (sig_dl.status === 302) {
-      sig_url = sig_dl.headers.get('Location') || sig_asset.browser_download_url;
-    } else {
-      sig_url = sig_asset.browser_download_url;
+    // Only a presigned signature URL is usable by an unauthenticated client.
+    if (sig_dl.status === 302 && sig_dl.headers.has('Location')) {
+      sig_url = sig_dl.headers.get('Location');
     }
   }
 

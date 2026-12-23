@@ -33,7 +33,18 @@ rules = [
 [observability]
 enabled = false
 
+# Same private bucket as the primary. The failover must be able to answer a
+# download grant when the primary is down; without the binding every grant
+# routed here would fall back to GitHub and fail (it has no PAT).
+[[r2_buckets]]
+binding = "DOWNLOADS"
+bucket_name = "talus-downloads"
+
 [vars]
 # Multi-key support — see primary wrangler.toml for details.
-LICENSE_PUBLIC_KEYS = "v1:850e6bbdc5b5d66ae24973cef9e6e5baf887b2c775a2e17cd1b6cd2d8ae76845,v2:e1e98f159d34f54b4c51f23e53a49c658c87deecf5ac5218e04ed644f6901306,test:ba134de9c6fc6dbc4dd5e5312211c2e877c8927bd08862277e33c4941775111e"
+# v1 must match the key embedded in the binary (PUBKEY_V1); a different v1
+# here accepted on the failover and rejected on the primary, so a legacy key
+# behaved differently depending on which endpoint answered. The `test` fixture
+# key is never trusted (the private seed is public in the repo).
+LICENSE_PUBLIC_KEYS = "v1:f9b0ec274c44a7833e6047588843f0f2269fad3ac3836f468b582bb96a993b31,v2:e1e98f159d34f54b4c51f23e53a49c658c87deecf5ac5218e04ed644f6901306"
 TURSO_DATABASE_URL = "https://talus-licenses-bartoszosiej.aws-eu-west-1.turso.io"

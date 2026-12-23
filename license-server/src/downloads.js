@@ -637,6 +637,69 @@ function filename_of(key) {
   return key.split('/').pop() || 'download';
 }
 
+// ── Short-lived download tokens ───────────────────────────────────────────
+// The grant URL must work for clients that cannot send a header — every build
+// shipped before `capabilities: ["r2-headers"]` exists. A token binds one
+// object path to an expiry, so the URL stays single-purpose and short-lived.
+
+function base64url_encode(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function hmac_key(secret) {
+  return crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign', 'verify'],
+  );
+}
+
+/// Sign one object path. `version` is without the `v` prefix.
+export async function sign_download_token(secret, line, version, file, ttl_s = 900) {
+  if (!secret) return null;
+  const payload = base64url_encode(
+    new TextEncoder().encode(
+      JSON.stringify({ l: line, v: version, f: file, e: Math.floor(Date.now() / 1000) + ttl_s }),
+    ),
+  );
+  const key = await hmac_key(secret);
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload)));
+  return `${payload}.${base64url_encode(sig)}`;
+}
+
+async function verify_download_token(secret, token, line, version, file) {
+  if (!secret || !token || token.length > 1024) return false;
+  const dot = token.indexOf('.');
+  if (dot <= 0) return false;
+  const payload = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
+
+  let claims;
+  try {
+    claims = JSON.parse(new TextDecoder().decode(base64url_decode(payload)));
+  } catch {
+    return false;
+  }
+  if (!claims || claims.l !== line || claims.v !== version || claims.f !== file) return false;
+  if (typeof claims.e !== 'number' || claims.e * 1000 <= Date.now()) return false;
+
+  try {
+    const key = await hmac_key(secret);
+    return await crypto.subtle.verify(
+      'HMAC',
+      key,
+      base64url_decode(sig),
+      new TextEncoder().encode(payload),
+    );
+  } catch {
+    return false;
+  }
+}
+
 async function authorize(env, raw_key) {
   // Cheap rejection first: a missing or oversized header must not touch the
   // database, and it must not report a server error just because DB is absent.
@@ -785,8 +848,32 @@ export async function handle_download_request(request, env, ctx) {
   if (!safe_key(key)) return not_found();
 
   if (line === 'enterprise') {
-    const auth = await authorize(env, request.headers.get('x-talus-license') || '');
-    if (!auth.ok) return json({ success: false, message: auth.message }, auth.status);
+    const header_key = request.headers.get('x-talus-license') || '';
+    if (header_key) {
+      const auth = await authorize(env, header_key);
+      if (!auth.ok) return json({ success: false, message: auth.message }, auth.status);
+    } else {
+      // Older clients only follow the grant URL. The token in it is signed for
+      // exactly this version and file, so it cannot be reused for another one.
+      const token = url.searchParams.get('t') || '';
+      const ok = await verify_download_token(
+        env.DOWNLOAD_TOKEN_SECRET,
+        token,
+        line,
+        parts[1],
+        parts.slice(2).join('/'),
+      );
+      if (!ok) {
+        return json(
+          {
+            success: false,
+            message:
+              'missing license: send X-Talus-License or open a grant URL with a valid ?t= token',
+          },
+          401,
+        );
+      }
+    }
   }
 
   // MIT is immutable and public: the edge cache removes repeat R2 reads, which
